@@ -104,6 +104,8 @@ model Singer {
   fanCount        Int              @default(0) @map("fan_count")
   createdAt       DateTime         @default(now()) @map("created_at")
   dashboardConfig String?          @map("dashboard_config")
+  /// Singer's own chat banned words, applied in every performance
+  bannedWords     String[]         @default([]) @map("banned_words")
   bookingRequests BookingRequest[]
   follows         Follow[]
   performances    Performance[]

@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -6,6 +7,7 @@ const Redis = require('ioredis');
 const { createAdapter } = require('@socket.io/redis-adapter');
 const authority = require('./lib/realtime-authority.js');
 const { verifyDonationToken } = require('./lib/realtime-control-token.js');
+const bannedWords = require('./lib/banned-words.js');
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -18,6 +20,10 @@ const MAX_MESSAGE_LENGTH = 500;
 const MAX_NAME_LENGTH = 30;
 const MAX_HISTORY_MESSAGES = 500;
 const RESERVED_NAMES = new Set(['system', 'singer', 'admin']);
+// Chat moderation (in memory, no Redis round trip per message)
+const SEND_INTERVAL_MS = 2000; // one audience message per person per 2 s
+const DUPLICATE_WINDOW_MS = 30000; // the same text again within 30 s is refused
+const MODERATION_PRUNE_MS = 60000;
 
 const DEFAULT_ORIGINS = [
   'https://minimic.minibig.pw',
@@ -123,6 +129,8 @@ function validPerformanceId(value) {
 const statusKey = (performanceId) => `live_status:${performanceId}`;
 const historyKey = (performanceId) => `live_history:${performanceId}`;
 const capacityKey = (performanceId) => `live_capacity:${performanceId}`;
+const bannedWordsKey = (performanceId) => `live_banned_words:${performanceId}`;
+const kickedKey = (performanceId) => `live_kicked:${performanceId}`;
 
 async function getChatStatus(performanceId) {
   return (await redisClient.get(statusKey(performanceId))) || 'closed';
@@ -133,7 +141,10 @@ async function setChatStatus(performanceId, status) {
   io.in(performanceId).emit('chat_status', { status });
 }
 
-async function broadcastAndStore(performanceId, messageObj) {
+async function broadcastAndStore(performanceId, message) {
+  // Every stored message carries a server-assigned id so it can be deleted
+  // later (and identified in a future chat-log export).
+  const messageObj = { id: crypto.randomUUID(), ...message };
   try {
     const key = historyKey(performanceId);
     await redisClient
@@ -196,6 +207,84 @@ function safe(event, handler) {
 }
 
 // ---------------------------------------------------------------------------
+// Moderation helpers
+// ---------------------------------------------------------------------------
+const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
+
+/**
+ * A guest has no account, so the browser keeps a random key in localStorage and
+ * sends it on join. The server never stores the raw key: it keeps its hash, and
+ * messages carry a per-room id derived from that hash, so the singer can point
+ * at a person without learning anything that works in another room.
+ */
+function guestHashOf(guestKey) {
+  if (typeof guestKey !== 'string' || guestKey.length < 16 || guestKey.length > 100) return null;
+  return sha256(`guest:${guestKey}`);
+}
+
+function senderIdFor(performanceId, guestHash, socketId) {
+  return sha256(`${performanceId}:${guestHash || `socket:${socketId}`}`).slice(0, 24);
+}
+
+const validSenderId = (value) => typeof value === 'string' && /^[0-9a-f]{24}$/.test(value);
+const validMessageId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 64;
+
+// Per person, per room: last attempt time and last accepted text.
+const sendState = new Map();
+// Per room: the singer's own banned words, already normalised.
+const roomBannedWords = new Map();
+
+function checkSendAllowed(performanceId, senderId, normalizedText, now = Date.now()) {
+  const key = `${performanceId}:${senderId}`;
+  const state = sendState.get(key) || { lastAttemptAt: 0, lastText: null, lastTextAt: 0 };
+  if (now - state.lastAttemptAt < SEND_INTERVAL_MS) return 'TOO_FAST';
+  state.lastAttemptAt = now;
+  sendState.set(key, state);
+  if (normalizedText && state.lastText === normalizedText && now - state.lastTextAt < DUPLICATE_WINDOW_MS) {
+    return 'DUPLICATE';
+  }
+  return null;
+}
+
+function rememberSentText(performanceId, senderId, normalizedText, now = Date.now()) {
+  const state = sendState.get(`${performanceId}:${senderId}`);
+  if (state) {
+    state.lastText = normalizedText;
+    state.lastTextAt = now;
+  }
+}
+
+function cacheBannedWords(performanceId, words) {
+  roomBannedWords.set(performanceId, {
+    words,
+    compiled: bannedWords.compileWords(words),
+    touchedAt: Date.now(),
+  });
+}
+
+// Drop idle entries so the maps cannot grow without bound.
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, state] of sendState) {
+    if (now - Math.max(state.lastAttemptAt, state.lastTextAt) > DUPLICATE_WINDOW_MS) sendState.delete(key);
+  }
+  for (const [key, entry] of roomBannedWords) {
+    if (now - entry.touchedAt > STATE_TTL_SECONDS * 1000) roomBannedWords.delete(key);
+  }
+}, MODERATION_PRUNE_MS).unref();
+
+// With several instances, a change on one instance updates the others' caches.
+io.on('banned_words_changed', (payload) => {
+  if (payload && validPerformanceId(payload.performanceId) && Array.isArray(payload.words)) {
+    cacheBannedWords(payload.performanceId, bannedWords.sanitizeCustomWords(payload.words));
+  }
+});
+
+function rejectMessage(socket, code) {
+  socket.emit('message_rejected', { code });
+}
+
+// ---------------------------------------------------------------------------
 // Socket handlers
 // ---------------------------------------------------------------------------
 io.on('connection', (socket) => {
@@ -215,6 +304,16 @@ io.on('connection', (socket) => {
     if (joinAuthority.isOwner) {
       // The owner's token carries the room capacity configured for the performance
       await redisClient.set(capacityKey(performanceId), String(joinAuthority.capacity), 'EX', STATE_TTL_SECONDS);
+    }
+
+    const guestHash = isOwner ? null : guestHashOf(data.guestKey);
+    const senderId = senderIdFor(performanceId, guestHash, socket.id);
+
+    // A person the singer removed cannot join the chat again during this performance
+    // (watching the page with a sync-only connection is still allowed).
+    if (!isOwner && !syncOnly && (await redisClient.sismember(kickedKey(performanceId), senderId))) {
+      socket.emit('kicked', { performanceId });
+      return;
     }
 
     if (!isOwner && !syncOnly && !alreadyChatting) {
@@ -242,7 +341,19 @@ io.on('connection', (socket) => {
       username: sanitizeUsername(data.username, isOwner),
       avatarConfig: sanitizeAvatar(data.avatarConfig),
       chatJoined: !syncOnly || alreadyChatting,
+      guestHash,
+      senderId,
     };
+
+    // Load the singer's banned words once per room per instance; messages then
+    // only read the in-memory copy.
+    if (!roomBannedWords.has(performanceId)) {
+      const stored = await redisClient.get(bannedWordsKey(performanceId));
+      let words = [];
+      try { words = bannedWords.sanitizeCustomWords(JSON.parse(stored || '[]')); } catch { /* ignore */ }
+      // set_banned_words may have filled the cache while we were waiting
+      if (!roomBannedWords.has(performanceId)) cacheBannedWords(performanceId, words);
+    }
 
     socket.join(performanceId);
 
@@ -300,6 +411,19 @@ io.on('connection', (socket) => {
     const message = cleanText(data.message, MAX_MESSAGE_LENGTH);
     if (!message) return;
 
+    const senderId = socket.data.senderId || senderIdFor(performanceId, null, socket.id);
+    if (!isOwner) {
+      // Flood and word checks apply to the audience; the singer is exempt.
+      const normalized = bannedWords.normalizeForMatch(message);
+      const tooFastOrRepeated = checkSendAllowed(performanceId, senderId, normalized);
+      if (tooFastOrRepeated) return rejectMessage(socket, tooFastOrRepeated);
+      const custom = roomBannedWords.get(performanceId);
+      if (bannedWords.containsBannedWord(message, custom ? custom.compiled : [])) {
+        return rejectMessage(socket, 'BANNED_WORD');
+      }
+      rememberSentText(performanceId, senderId, normalized);
+    }
+
     // Author, role and timestamp are set by the server, not copied from the payload
     await broadcastAndStore(performanceId, {
       performanceId,
@@ -308,7 +432,65 @@ io.on('connection', (socket) => {
       timestamp: new Date().toISOString(),
       type: isOwner ? 'singer' : 'audience',
       avatarConfig: socket.data.avatarConfig,
+      ...(isOwner ? {} : { senderId }),
     });
+  }));
+
+  socket.on('set_banned_words', safe('set_banned_words', async (data) => {
+    const decision = authorizeOwnerControl(socket, data);
+    if (!decision.allowed) return rejectUnauthorized(socket, 'set_banned_words', decision.reason);
+    if (!checkRateLimit(socket.id, 'set_banned_words')) return;
+
+    const { performanceId } = data;
+    const words = bannedWords.sanitizeCustomWords(data.words);
+    cacheBannedWords(performanceId, words);
+    io.serverSideEmit('banned_words_changed', { performanceId, words });
+    // One write per change, kept as long as the rest of the room state
+    await redisClient.set(bannedWordsKey(performanceId), JSON.stringify(words), 'EX', STATE_TTL_SECONDS);
+    socket.emit('banned_words_updated', { performanceId, words });
+  }));
+
+  socket.on('delete_message', safe('delete_message', async (data) => {
+    const decision = authorizeOwnerControl(socket, data);
+    if (!decision.allowed) return rejectUnauthorized(socket, 'delete_message', decision.reason);
+    if (!checkRateLimit(socket.id, 'delete_message')) return;
+
+    const { performanceId, messageId } = data;
+    if (!validMessageId(messageId)) return;
+
+    const key = historyKey(performanceId);
+    const raw = await redisClient.lrange(key, 0, -1);
+    for (const item of raw) {
+      let parsed;
+      try { parsed = JSON.parse(item); } catch { continue; }
+      if (parsed && parsed.id === messageId) {
+        await redisClient.lrem(key, 1, item);
+        break;
+      }
+    }
+    // Broadcast even if it was not in history (e.g. already trimmed) so screens agree
+    io.in(performanceId).emit('message_deleted', { performanceId, messageId });
+  }));
+
+  socket.on('kick_user', safe('kick_user', async (data) => {
+    const decision = authorizeOwnerControl(socket, data);
+    if (!decision.allowed) return rejectUnauthorized(socket, 'kick_user', decision.reason);
+    if (!checkRateLimit(socket.id, 'kick_user')) return;
+
+    const { performanceId, senderId } = data;
+    if (!validSenderId(senderId)) return;
+
+    const key = kickedKey(performanceId);
+    await redisClient.multi().sadd(key, senderId).expire(key, STATE_TTL_SECONDS).exec();
+
+    const sockets = await io.in(performanceId).fetchSockets();
+    for (const target of sockets) {
+      if (target.data && !target.data.isOwner && target.data.senderId === senderId) {
+        target.emit('kicked', { performanceId });
+        target.disconnect();
+      }
+    }
+    socket.emit('user_kicked', { performanceId, senderId });
   }));
 
   socket.on('system_alert', safe('system_alert', async (data) => {

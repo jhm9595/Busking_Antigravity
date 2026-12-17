@@ -1,13 +1,18 @@
 'use client'
 import React, { useEffect, useState, useRef, useCallback, useSyncExternalStore } from 'react'
 import io, { Socket } from 'socket.io-client'
-import { Send, Music, MessageCircle, Plus, Heart, Tv } from 'lucide-react'
+import { Send, Music, MessageCircle, Plus, Heart, Tv, Trash2, UserX } from 'lucide-react'
 import PixelAvatar, { AvatarConfig } from '@/components/audience/PixelAvatar'
 import AvatarCreator from '@/components/audience/AvatarCreator'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { getRealtimeServerUrl } from '@/lib/realtime-url'
+import { getGuestKey } from '@/lib/guest-key'
 
 interface Message {
+    /** Assigned by the realtime server */
+    id?: string
+    /** Per-room id of the audience member who wrote it (server-assigned) */
+    senderId?: string
     performanceId: string
     author: string
     message: string
@@ -82,6 +87,16 @@ export default function ChatBox({
     const [localUsername, setLocalUsername] = useState(username || '')
     const [localAvatarConfig, setLocalAvatarConfig] = useState<AvatarConfig | null>(avatarConfig || null)
     const [showSponsorMenu, setShowSponsorMenu] = useState(false)
+    const [notice, setNotice] = useState<string | null>(null)
+    const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const [isKicked, setIsKicked] = useState(false)
+
+    const showNotice = useCallback((text: string, durationMs = 3000) => {
+        setNotice(text)
+        if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current)
+        noticeTimerRef.current = setTimeout(() => setNotice(null), durationMs)
+    }, [])
+    useEffect(() => () => { if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current) }, [])
     
     const effectiveUsername = username || localUsername
     const effectiveAvatarConfig = avatarConfig || localAvatarConfig
@@ -133,6 +148,27 @@ export default function ChatBox({
         }
         const handleViewingCount = (data: { count: number }) => onViewingCountChange?.(data.count)
         const handleSongStatus = () => onSongStatusUpdate?.()
+        const handleRejected = (data: { code?: string }) => {
+            const key = data?.code === 'TOO_FAST' ? 'chat.rejected_too_fast'
+                : data?.code === 'DUPLICATE' ? 'chat.rejected_duplicate'
+                : data?.code === 'BANNED_WORD' ? 'chat.rejected_banned_word'
+                : null
+            if (key) showNotice(t(key))
+        }
+        const handleDeleted = (data: { messageId?: string }) => {
+            if (!data?.messageId) return
+            setMessages(list => {
+                const newList = list.filter(m => m.id !== data.messageId)
+                if (newList.length !== list.length) onMessagesChange?.(newList)
+                return newList
+            })
+        }
+        const handleKicked = () => {
+            setIsKicked(true)
+            if (userType === 'audience') setIsJoined(false)
+            joinedRoomRef.current = null
+            showNotice(t('chat.kicked_notice'), 8000)
+        }
 
         activeSocket.on('connect', handleConnect)
         activeSocket.on('disconnect', handleDisconnect)
@@ -141,6 +177,9 @@ export default function ChatBox({
         activeSocket.on('load_history', handleLoadHistory)
         activeSocket.on('update_viewing_count', handleViewingCount)
         activeSocket.on('song_status_updated', handleSongStatus)
+        activeSocket.on('message_rejected', handleRejected)
+        activeSocket.on('message_deleted', handleDeleted)
+        activeSocket.on('kicked', handleKicked)
 
         return () => {
             if (activeSocket) {
@@ -151,6 +190,9 @@ export default function ChatBox({
                 activeSocket.off('load_history', handleLoadHistory)
                 activeSocket.off('update_viewing_count', handleViewingCount)
                 activeSocket.off('song_status_updated', handleSongStatus)
+                activeSocket.off('message_rejected', handleRejected)
+                activeSocket.off('message_deleted', handleDeleted)
+                activeSocket.off('kicked', handleKicked)
                 if (!externalSocket) activeSocket.disconnect()
             }
             joinedRoomRef.current = null
@@ -159,21 +201,34 @@ export default function ChatBox({
 
     // Unified Idempotent Room Join
     useEffect(() => {
-        if (socket && isJoined && isConnected) {
+        if (socket && isJoined && isConnected && !isKicked) {
             const joinKey = `${performanceId}:${effectiveUsername}:${controlToken ? 'owner' : 'audience'}`
             if (joinedRoomRef.current !== joinKey) {
+                // Random per-browser id for audience members; the server keeps only its hash
+                const guestKey = userType === 'audience' ? getGuestKey() : undefined
                 socket.emit('join_room', {
                     performanceId, 
                     username: effectiveUsername, 
                     avatarConfig: effectiveAvatarConfig,
-                    controlToken: controlToken || undefined
+                    controlToken: controlToken || undefined,
+                    guestKey
                 })
                 joinedRoomRef.current = joinKey
             }
         }
-    }, [socket, isJoined, isConnected, performanceId, effectiveUsername, effectiveAvatarConfig, controlToken])
+    }, [socket, isJoined, isConnected, isKicked, performanceId, effectiveUsername, effectiveAvatarConfig, controlToken, userType])
+
+    const deleteMessage = (messageId: string) => {
+        socket?.emit('delete_message', { performanceId, messageId, controlToken: controlToken || undefined })
+    }
+
+    const kickSender = (senderId: string) => {
+        if (!window.confirm(t('chat.kick_confirm'))) return
+        socket?.emit('kick_user', { performanceId, senderId, controlToken: controlToken || undefined })
+    }
 
     const handleJoinClick = () => {
+        if (isKicked) return
         if (!effectiveUsername || effectiveUsername === 'Guest') {
             setShowAvatarSetup(true)
         } else {
@@ -215,8 +270,12 @@ export default function ChatBox({
                     </div>
                     <h4 className="font-black italic mb-2 tracking-tight uppercase" style={{ color: 'var(--color-text-primary)' }}>{t('chat.join_title')}</h4>
                     <p className="text-xs mb-8 max-w-[200px] font-bold leading-relaxed uppercase italic" style={{ color: 'var(--color-text-muted)' }}>{t('chat.join_desc')}</p>
+                    {isKicked && (
+                        <p role="alert" className="text-xs font-bold mb-4" style={{ color: 'var(--color-error)' }}>{t('chat.kicked_notice')}</p>
+                    )}
                     <button
                         onClick={handleJoinClick}
+                        disabled={isKicked}
                         className="font-black py-4 px-10 rounded-2xl shadow-xl transition-all hover:scale-[1.02] active:scale-95 text-xs uppercase tracking-widest italic"
                         style={{ backgroundColor: 'var(--color-primary)', color: 'var(--color-primary-foreground)' }}
                     >
@@ -229,7 +288,7 @@ export default function ChatBox({
                         {messages.map((msg, idx) => {
                             if (msg.type === 'donation') {
                                 return (
-                                    <div key={idx} className="flex flex-col items-center my-4 animate-in zoom-in duration-500 w-full">
+                                    <div key={msg.id ?? idx} className="flex flex-col items-center my-4 animate-in zoom-in duration-500 w-full">
                                         <div className="bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-600 p-[1px] rounded-2xl shadow-[0_0_20px_rgba(245,158,11,0.2)] w-[95%]">
                                             <div className="rounded-[15px] p-4 flex flex-col items-center relative overflow-hidden" style={{ backgroundColor: 'var(--color-surface)' }}>
                                                 <div className="flex items-center gap-2 mb-2 font-black italic text-[11px] uppercase tracking-[0.2em]" style={{ color: '#FCD34D' }}>
@@ -249,7 +308,7 @@ export default function ChatBox({
 
                             if (msg.type === 'system' && msg.isRequest && msg.requestData) {
                                 return (
-                                    <div key={idx} className="flex flex-col items-center my-2 w-full">
+                                    <div key={msg.id ?? idx} className="flex flex-col items-center my-2 w-full">
                                         <div className="border rounded-2xl p-4 w-[90%] text-center" style={{ backgroundColor: 'var(--color-surface-overlay)', borderColor: 'var(--color-primary)', opacity: 0.2 }}>
                                             <div className="text-[11px] font-black uppercase tracking-widest mb-2 italic" style={{ color: 'var(--color-primary)' }}>{t('chat.song_request_title')}</div>
                                             <p className="font-black text-sm mb-1 italic uppercase truncate" style={{ color: 'var(--color-text-primary)' }}>{msg.requestData.title}</p>
@@ -268,7 +327,7 @@ export default function ChatBox({
 
                             if (isSystem) {
                                 return (
-                                    <div key={idx} className="flex justify-center my-2">
+                                    <div key={msg.id ?? idx} className="flex justify-center my-2">
                                         <span className="border text-[11px] font-black px-3 py-1 rounded-full uppercase italic" style={{ backgroundColor: 'var(--color-surface-overlay)', borderColor: 'var(--color-border)', color: 'var(--color-text-muted)' }}>
                                             {msg.code === 'CHAT_OPENED' ? t('chat.opened_system') : msg.message}
                                         </span>
@@ -277,7 +336,7 @@ export default function ChatBox({
                             }
 
                             return (
-                                <div key={idx} className={`flex ${isMe ? 'justify-end' : 'justify-start'} w-full gap-3`}>
+                                <div key={msg.id ?? idx} className={`flex ${isMe ? 'justify-end' : 'justify-start'} w-full gap-3`}>
                                     {!isMe && msg.avatarConfig && (
                                         <div className="shrink-0 mt-1 rounded-xl border" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
                                             <PixelAvatar config={msg.avatarConfig} size={32} />
@@ -296,6 +355,30 @@ export default function ChatBox({
                                         }}>
                                             <p className="leading-relaxed">{msg.message}</p>
                                         </div>
+                                        {userType === 'singer' && msg.type === 'audience' && msg.id && (
+                                            <div className="flex gap-1 mt-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => deleteMessage(msg.id!)}
+                                                    aria-label={t('chat.delete_message')}
+                                                    className="flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-lg border hover:bg-foreground/10"
+                                                    style={{ color: 'var(--color-text-muted)', borderColor: 'var(--color-border)' }}
+                                                >
+                                                    <Trash2 className="w-3 h-3" /> {t('chat.delete_message')}
+                                                </button>
+                                                {msg.senderId && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => kickSender(msg.senderId!)}
+                                                        aria-label={t('chat.kick_user')}
+                                                        className="flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-lg border hover:bg-foreground/10"
+                                                        style={{ color: 'var(--color-error)', borderColor: 'var(--color-border)' }}
+                                                    >
+                                                        <UserX className="w-3 h-3" /> {t('chat.kick_user')}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )}
                                         <span className="text-[8px] mt-1 font-bold uppercase" style={{ color: 'var(--color-text-muted)' }}>{formatTime(msg.timestamp)}</span>
                                     </div>
                                     {isMe && msg.avatarConfig && (
@@ -310,6 +393,11 @@ export default function ChatBox({
                     </div>
 
                     <div className="p-4 border-t pb-[120px] md:pb-4 relative" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+                        {notice && (
+                            <p role="status" aria-live="polite" className="mb-2 text-xs font-bold px-3 py-2 rounded-xl border" style={{ color: 'var(--color-error)', borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface-elevated)' }}>
+                                {notice}
+                            </p>
+                        )}
                         <div className="flex gap-2 p-1.5 rounded-[20px] border transition-colors relative" style={{ backgroundColor: 'var(--color-surface-elevated)', borderColor: 'var(--color-border)' }}>
                             {/* Plus button for sponsor menu */}
                             {userType === 'audience' && onSponsor && onWatchAdSponsor && (

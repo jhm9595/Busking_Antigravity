@@ -16,12 +16,15 @@ import {
     getUserPoints,
     spendPointsForChat,
     togglePerformanceChat,
-    createRealtimeOwnerControlToken
+    createRealtimeOwnerControlToken,
+    getSingerBannedWords,
+    updateSingerBannedWords
 } from '@/services/singer'
 import { getRealtimeServerUrl } from '@/lib/realtime-url'
 import { Music, Clock, MessageCircle, X, Check, Plus, List, GripVertical, Search, MessageSquare, User as UserIcon, Trash2, LayoutDashboard, LogOut, Play, RotateCcw, MessageSquarePlus, Coins } from 'lucide-react'
 import { useLanguage } from '@/contexts/LanguageContext'
 import ChatBox from '@/components/chat/ChatBox'
+import BannedWordsPanel from '@/components/chat/BannedWordsPanel'
 import ConfirmationModal from '@/components/common/ConfirmationModal'
 import io, { type Socket } from 'socket.io-client'
 import type { ChatMessage } from '@/utils/chatDownload'
@@ -87,6 +90,34 @@ function LivePerformanceContent() {
         setChatMessages(messages)
         chatMessagesRef.current = messages
     }, [])
+
+    // The singer's own banned words (stored per singer, reused in every performance)
+    const [bannedWords, setBannedWords] = useState<string[]>([])
+    const [bannedWordsLoaded, setBannedWordsLoaded] = useState(false)
+
+    useEffect(() => {
+        if (!performance?.singerId) return
+        let cancelled = false
+        getSingerBannedWords(performance.singerId).then((res) => {
+            if (cancelled) return
+            if (res.success) setBannedWords(res.words)
+            setBannedWordsLoaded(true)
+        })
+        return () => { cancelled = true }
+    }, [performance?.singerId])
+
+    // Send the list to the realtime server whenever the socket (re)joins or the list changes
+    useEffect(() => {
+        if (socket && bannedWordsLoaded) emitOwnerControlEvent('set_banned_words', { words: bannedWords })
+    }, [socket, bannedWords, bannedWordsLoaded, emitOwnerControlEvent])
+
+    const saveBannedWords = useCallback(async (words: string[]) => {
+        if (!performance?.singerId) return null
+        const res = await updateSingerBannedWords(performance.singerId, words)
+        if (!res.success) return null
+        setBannedWords(res.words)
+        return res.words
+    }, [performance?.singerId])
 
     // Fetch user points
     useEffect(() => {
@@ -613,6 +644,7 @@ function LivePerformanceContent() {
                                         </button>
                                     </div>
                                 )}
+                                <BannedWordsPanel words={bannedWords} onSave={saveBannedWords} disabled={!bannedWordsLoaded} />
                                 <ChatBox performanceId={performanceId!} username="Singer" userType="singer" controlToken={controlToken} socket={socket} className="flex-1 !rounded-none !border-0" onViewingCountChange={setViewingCount} onChatStatusChange={setChatStatus} onAcceptRequest={(t) => { const r = requests.find(x => x.title === t && x.status === 'pending'); if (r) handleAcceptRequest(r.id) }} onRejectRequest={(t) => { const r = requests.find(x => x.title === t && x.status === 'pending'); if (r) handleRejectRequest(r.id) }} onMessagesChange={handleMessagesChange} />
                             </div>
                         )}
@@ -805,6 +837,7 @@ function LivePerformanceContent() {
                                     </button>
                                 </div>
                             )}
+                            <BannedWordsPanel words={bannedWords} onSave={saveBannedWords} disabled={!bannedWordsLoaded} />
                             <ChatBox
                                 performanceId={performanceId!}
                                 username="Singer"

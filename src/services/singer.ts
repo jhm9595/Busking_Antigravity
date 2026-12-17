@@ -199,6 +199,54 @@ export async function updateSingerProfile(singerId: string, data: { bio?: string
     }
 }
 
+// --- Chat banned words (per singer, used in every performance) ---
+const MAX_BANNED_WORDS = 100
+const MAX_BANNED_WORD_LENGTH = 30
+
+function sanitizeBannedWords(input: unknown): string[] {
+    if (!Array.isArray(input)) return []
+    const seen = new Set<string>()
+    const words: string[] = []
+    for (const item of input) {
+        if (typeof item !== 'string') continue
+        const word = item.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, MAX_BANNED_WORD_LENGTH)
+        const key = word.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+        if (!key || seen.has(key)) continue
+        seen.add(key)
+        words.push(word)
+        if (words.length >= MAX_BANNED_WORDS) break
+    }
+    return words
+}
+
+/** The signed-in singer's own banned words. Nobody else can read them. */
+export async function getSingerBannedWords(singerId: string) {
+    const access = await requireOwnerWrite(singerId)
+    if (!access.allowed) return { ...denied(access.statusCode), words: [] as string[] }
+
+    const singer = await prisma.singer.findUnique({ where: { id: singerId }, select: { bannedWords: true } })
+    if (!singer) return { success: false as const, error: 'NOT_FOUND', words: [] as string[] }
+    return { success: true as const, words: singer.bannedWords }
+}
+
+/** Replaces the signed-in singer's banned words. Returns the stored list. */
+export async function updateSingerBannedWords(singerId: string, words: string[]) {
+    const access = await requireOwnerWrite(singerId)
+    if (!access.allowed) return { ...denied(access.statusCode), words: [] as string[] }
+
+    try {
+        const singer = await prisma.singer.update({
+            where: { id: singerId },
+            data: { bannedWords: sanitizeBannedWords(words) },
+            select: { bannedWords: true }
+        })
+        return { success: true as const, words: singer.bannedWords }
+    } catch (error) {
+        console.error('Update banned words failed:', error)
+        return { success: false as const, error: 'UPDATE_FAILED', words: [] as string[] }
+    }
+}
+
 // --- Point System ---
 /** A user can only read their own balance. Anyone else (including guests) sees 0. */
 export async function getUserPoints(userId: string) {
