@@ -80,7 +80,7 @@ jobs:
         run: |
           PORT=4010 node server.js > server.log 2>&1 &
           for i in $(seq 1 20); do
-            curl -sf http://127.0.0.1:4010/healthz && exit 0
+            curl -sf http://127.0.0.1:4010/health && exit 0
             sleep 1
           done
           cat server.log

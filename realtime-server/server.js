@@ -49,7 +49,9 @@ const corsOptions = { origin: checkOrigin, methods: ['GET', 'POST'] };
 const app = express();
 app.disable('x-powered-by');
 app.use(cors(corsOptions));
-app.get('/healthz', (_req, res) => res.json({ ok: true }));
+// Cloud Run's front end reserves /healthz (answers with Google's own 404), so
+// /health is the externally reachable check; /healthz is kept for local tools.
+app.get(['/health', '/healthz'], (_req, res) => res.json({ ok: true }));
 
 const server = http.createServer(app);
 const io = new Server(server, { cors: corsOptions, maxHttpBufferSize: 16 * 1024 });
