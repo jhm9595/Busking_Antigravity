@@ -25,9 +25,11 @@ const DEFAULT_ORIGINS = [
 ];
 const DEV_ORIGINS = ['http://localhost:3000', 'http://127.0.0.1:3000'];
 
-// Set ALLOWED_ORIGINS (comma separated) to override, e.g. to add a Cloud Run preview URL.
+// Set ALLOWED_ORIGINS to override, e.g. to add a Cloud Run preview URL. Separate
+// entries with ';' (or spaces/commas). Use ';' in Cloud Run deploys: the deploy
+// action splits env_vars on commas, which silently truncated the list before.
 const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS
-  ? process.env.ALLOWED_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)
+  ? process.env.ALLOWED_ORIGINS.split(/[;,\s]+/).map((origin) => origin.trim()).filter(Boolean)
   : [...DEFAULT_ORIGINS, ...(IS_PRODUCTION ? [] : DEV_ORIGINS)];
 
 // Fail fast: without the shared secret no owner can be recognised, and a
