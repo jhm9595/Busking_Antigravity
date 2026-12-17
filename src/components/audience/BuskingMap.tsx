@@ -257,7 +257,8 @@ export default function BuskingMap({ performances, isLoggedIn, filterMode: exter
                             <button
                                 key={mode}
                                 onClick={() => setFilterMode(mode)}
-                                className={`flex-1 py-1.5 text-[10px] font-bold rounded-md transition-all capitalize ${filterMode === mode ? 'bg-card shadow text-primary' : 'text-muted-foreground hover:text-foreground text-[10px]'}`}
+                                aria-pressed={filterMode === mode}
+                                className={`flex-1 h-9 text-xs font-bold rounded-md transition-all capitalize ${filterMode === mode ? 'bg-card shadow text-primary' : 'text-muted-foreground hover:text-foreground'}`}
                             >
                                 {t(`explore.filter_${mode}`)}
                             </button>
