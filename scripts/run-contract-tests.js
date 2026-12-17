@@ -29,6 +29,13 @@ const SUITES = {
     'owner-open-chat-allowed',
     'owner-end-performance-allowed',
   ],
+  'test-suite/realtime/moderation.test.js': [
+    'banned-words-normalized',
+    'moderation-owner-only',
+    'send-message-no-redis-per-message',
+    'guest-key-hashed',
+    'singer-banned-words-owner-checked',
+  ],
   'test-suite/lifecycle/read-only.test.js': [
     'get-performances-no-db-write',
     'get-singer-no-db-write',

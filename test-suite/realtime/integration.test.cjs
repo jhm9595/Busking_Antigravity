@@ -5,6 +5,7 @@ const path = require('path')
 const root = path.resolve(__dirname, '../..')
 const { io } = require(path.join(root, 'node_modules/socket.io-client'))
 const tok = require(path.join(root, 'src/lib/realtime-control-token.js'))
+const GUEST_KEY = 'itest-guest-key-' + Date.now()
 const URL = process.env.REALTIME_TEST_URL || 'http://127.0.0.1:4010', perf = 'itest-' + Date.now()
 const sleep = (ms) => new Promise(r => setTimeout(r, ms))
 const results = []
@@ -20,7 +21,7 @@ const check = (name, ok) => { results.push(ok); console.log((ok ? 'PASS ' : 'FAI
   check('audience connects from allowed origin', aud.connected)
   check('foreign origin is rejected', !evilConnected)
 
-  aud.emit('join_room', { performanceId: perf, username: 'Singer', userType: 'singer' }) // claims singer
+  aud.emit('join_room', { performanceId: perf, username: 'Singer', userType: 'singer', guestKey: GUEST_KEY }) // claims singer
   await sleep(400)
   aud.emit('open_chat', { performanceId: perf }); aud.emit('system_alert', { performanceId: perf, message: 'hacked' })
   aud.emit('performance_ended', { performanceId: perf })
@@ -57,7 +58,69 @@ const check = (name, ok) => { results.push(ok); console.log((ok ? 'PASS ' : 'FAI
   await sleep(500); aud2.emit('join_room', { performanceId: perf, username: 'Second', capacity: 9999 }); await sleep(500)
   check('capacity from owner token enforced (client capacity ignored)', full)
 
+  // ---- moderation ---------------------------------------------------------
+  const rejected = [], deleted = [], kicked = [], ownUpdates = []
+  aud.on('message_rejected', e => rejected.push(e.code))
+  aud.on('message_deleted', e => deleted.push(e.messageId))
+  aud.on('kicked', () => kicked.push(true))
+  own.on('banned_words_updated', e => ownUpdates.push(e.words))
+  const lastCode = () => rejected[rejected.length - 1]
+  await sleep(2100)
+
+  aud.emit('send_message', { performanceId: perf, message: 'first line' })
+  aud.emit('send_message', { performanceId: perf, message: 'second line' })
+  await sleep(500)
+  const m1 = got.own.find(m => m.message === 'first line')
+  check('message gets a server id and a per-room sender id', !!m1 && typeof m1.id === 'string' && /^[0-9a-f]{24}$/.test(m1.senderId || ''))
+  check('second message within 2s rejected as TOO_FAST', lastCode() === 'TOO_FAST' && !got.own.some(m => m.message === 'second line'))
+
+  await sleep(2100)
+  aud.emit('send_message', { performanceId: perf, message: 'FIRST   line!' }); await sleep(400)
+  check('same text again within 30s rejected as DUPLICATE', lastCode() === 'DUPLICATE' && got.own.filter(m => /first/i.test(m.message)).length === 1)
+
+  await sleep(2100)
+  aud.emit('send_message', { performanceId: perf, message: '시1발 뭐야' }); await sleep(400)
+  check('evasive banned word (시1발) rejected as BANNED_WORD, not broadcast', lastCode() === 'BANNED_WORD' && !got.own.some(m => m.message.includes('발')))
+
+  const errsBefore = got.audErr.length
+  aud.emit('set_banned_words', { performanceId: perf, words: ['바나나'] })
+  aud.emit('delete_message', { performanceId: perf, messageId: m1 && m1.id })
+  await sleep(400)
+  aud.emit('kick_user', { performanceId: perf, senderId: m1 && m1.senderId }); await sleep(400)
+  check('audience cannot set words / delete / kick (authorization_error x3)',
+    got.audErr.length - errsBefore === 3 && deleted.length === 0 && kicked.length === 0 && aud.connected)
+
+  own.emit('set_banned_words', { performanceId: perf, words: ['바나나', ' 바 나나 '], controlToken: token }); await sleep(400)
+  check('owner sets banned words (deduplicated after normalisation)', ownUpdates.length === 1 && ownUpdates[0].length === 1)
+  await sleep(1800)
+  aud.emit('send_message', { performanceId: perf, message: '바 나 나 주세요' }); await sleep(400)
+  check('word added by singer is blocked', lastCode() === 'BANNED_WORD' && !got.own.some(m => m.message.includes('나 나')))
+
+  own.emit('delete_message', { performanceId: perf, messageId: m1 && m1.id, controlToken: token }); await sleep(500)
+  check('owner delete broadcasts message_deleted', deleted.includes(m1 && m1.id))
+
+  own.emit('kick_user', { performanceId: perf, senderId: m1 && m1.senderId, controlToken: token }); await sleep(600)
+  check('kicked audience gets kicked event and is disconnected', kicked.length === 1 && !aud.connected)
+
+  const again = io(URL, opts); let againKicked = false, againHistory = null
+  again.on('kicked', () => againKicked = true); again.on('load_history', h => againHistory = h)
+  await sleep(500); again.emit('join_room', { performanceId: perf, username: 'Back', guestKey: GUEST_KEY }); await sleep(500)
+  check('kicked person cannot rejoin the chat with the same guest key', againKicked && againHistory === null)
+
+  const fresh = io(URL, opts); let freshHistory = null
+  fresh.on('load_history', h => freshHistory = h)
+  await sleep(500); fresh.emit('join_room', { performanceId: perf, username: 'Fresh', guestKey: GUEST_KEY + '-other' }); await sleep(500)
+  check('deleted message is gone from stored history', Array.isArray(freshHistory) && freshHistory.length > 0 && !freshHistory.some(m => m.id === (m1 && m1.id)))
+
+  try {
+    const Redis = require(path.join(root, 'realtime-server/node_modules/ioredis'))
+    const r = new Redis(process.env.REDIS_URL || 'redis://127.0.0.1:6379')
+    const [tw, tk] = await Promise.all([r.ttl('live_banned_words:' + perf), r.ttl('live_kicked:' + perf)])
+    check('banned words and kick list expire with the room state (24h TTL)', tw > 86000 && tk > 86000)
+    r.disconnect()
+  } catch (e) { check('redis ttl check: ' + e.message, false) }
+
   own.emit('performance_ended', { performanceId: perf }); await sleep(400)
-  ;[aud, own, evil, aud2].forEach(s => s.close())
+  ;[aud, own, evil, aud2, again, fresh].forEach(s => s.close())
   console.log(results.every(Boolean) ? 'ALL PASS' : 'SOME FAILED'); process.exit(results.every(Boolean) ? 0 : 1)
 })()
