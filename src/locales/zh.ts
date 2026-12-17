@@ -2,6 +2,13 @@ import { LocaleTypes } from './en'
 
 export const zh: LocaleTypes = {
     common: {
+        not_found_title: '找不到页面',
+        not_found_desc: '您访问的页面不存在或已被移动。',
+        go_home: '返回首页',
+        error_title: '出了点问题',
+        error_desc: '发生了意外错误，请重试。',
+        retry: '重试',
+        points_cost: '（消耗 {points}P）',
         loading: '加载中...',
         error: '发生错误',
         unknown_error: '发生未知错误',
@@ -89,6 +96,7 @@ export const zh: LocaleTypes = {
             edit: '编辑信息',
         },
         form: {
+            streaming_new: 'NEW',
             title: '演出主题',
             title_placeholder: '请输入演出主题',
             description: '演出详情',
@@ -169,6 +177,19 @@ export const zh: LocaleTypes = {
         request_failed: '点歌请求发送失败。',
     },
     dashboard: {
+        team: {
+            title: '我的团队',
+            leave: '退出团队',
+            empty: '团队中还没有其他成员。',
+            join_title: '加入团队',
+            join_desc: '输入团队ID，与其他歌手组成团队。',
+            team_id_placeholder: '团队ID',
+            join_btn: '加入',
+        },
+        sync_error: '同步错误：{message}',
+        fetch_performances_failed: '获取演出信息失败。',
+        no_scheduled_performance: '没有预定的演出，请先预约演出。',
+        start_failed: '演出开始失败，请重试。',
         title: '艺人控制面板',
         welcome: '欢迎回来，{name}！',
         subtitle: '今晚，准备好开启您的精彩演出了吗？',
@@ -220,6 +241,26 @@ export const zh: LocaleTypes = {
         withdraw_title: '注销账号',
         withdraw_message: '确定要注销吗？您的所有数据将被永久删除且无法恢复。',
         withdraw_btn: '注销账号',
+        edit: {
+            btn: '编辑布局',
+            panel_title: '控制台编辑模式',
+            panel_desc: '您可以调整小组件大小 (1/2, 1/1)、更改显示顺序，或恢复隐藏的小组件。',
+            reset: '恢复默认',
+            cancel: '取消',
+            save: '保存布局',
+            hidden_widgets: '隐藏小组件列表',
+            no_hidden_widgets: '无隐藏小组件。',
+            size_half: '1/2 大小',
+            size_full: '1/1 大小',
+        },
+        widgets: {
+            performance: '演出管理',
+            booking: '收到预约请求',
+            followers: '我的粉丝 (关注)',
+            qr: '个人档案二维码',
+            team: '我的团队',
+            songs: '曲库管理',
+        },
     },
     publicPages: {
         footer: {
@@ -493,6 +534,7 @@ export const zh: LocaleTypes = {
         }
     },
     chat: {
+        opened_system: '聊天室已开启！',
         title: '实时聊天',
         placeholder: '输入消息...',
         send: '发送',
@@ -551,5 +593,23 @@ export const zh: LocaleTypes = {
         live_now: '直播中',
         you_are_here: '您在这里',
         enable_location_help: '点击 {icon} 图标以启用筛选',
+    },
+    venue: {
+        dashboard: {
+            confirm_delete: '要删除此场地吗？',
+            delete_error: '删除场地失败。',
+        },
+        registration: {
+            success: '场地已登记。',
+            error: '场地登记失败。',
+            title: '登记场地',
+            name: '场地名称',
+            name_placeholder: '例如：弘大街头表演区',
+            address: '地址',
+            address_placeholder: '街道地址',
+            description: '说明',
+            description_placeholder: '向表演者介绍这个场地',
+            submit: '登记场地',
+        },
     },
 }

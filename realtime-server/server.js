@@ -4,405 +4,401 @@ const { Server } = require('socket.io');
 const cors = require('cors');
 const Redis = require('ioredis');
 const { createAdapter } = require('@socket.io/redis-adapter');
-const jwt = require('jsonwebtoken'); // Clerk 토큰 검증용
+const authority = require('./lib/realtime-authority.js');
+const { verifyDonationToken } = require('./lib/realtime-control-token.js');
 
-// Rate limiting configuration
+// ---------------------------------------------------------------------------
+// Configuration
+// ---------------------------------------------------------------------------
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 const RATE_LIMIT_WINDOW_MS = 1000;
-const RATE_LIMIT_MAX_MESSAGES = 3;
+const RATE_LIMIT_MAX_EVENTS = 3;
+const STATE_TTL_SECONDS = 86400;
+const MAX_MESSAGE_LENGTH = 500;
+const MAX_NAME_LENGTH = 30;
+const MAX_HISTORY_MESSAGES = 500;
+const RESERVED_NAMES = new Set(['system', 'singer', 'admin']);
 
-// Allowed origins for CORS
+const DEFAULT_ORIGINS = [
+  'https://minimic.minibig.pw',
+  'https://busking.minibig.pw',
+];
+const DEV_ORIGINS = ['http://localhost:3000', 'http://127.0.0.1:3000'];
+
+// Set ALLOWED_ORIGINS (comma separated) to override, e.g. to add a Cloud Run preview URL.
 const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS
-  ? process.env.ALLOWED_ORIGINS.split(',')
-  : [
-      'http://localhost:3000',
-      'https://busking.minibig.pw',
-      'https://www.busking.minibig.pw',
-    ];
+  ? process.env.ALLOWED_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)
+  : [...DEFAULT_ORIGINS, ...(IS_PRODUCTION ? [] : DEV_ORIGINS)];
+
+// Fail fast: without the shared secret no owner can be recognised, and a
+// built-in default would let anyone mint owner tokens.
+if (IS_PRODUCTION && !process.env.REALTIME_CONTROL_TOKEN_SECRET) {
+  console.error('FATAL: REALTIME_CONTROL_TOKEN_SECRET is not set. Refusing to start in production.');
+  process.exit(1);
+}
+
+function checkOrigin(origin, callback) {
+  // Requests without an Origin header are not browsers (health checks, server-to-server)
+  if (!origin || ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+  console.warn(`Blocked CORS request from origin: ${origin}`);
+  callback(new Error('Not allowed by CORS'));
+}
+
+const corsOptions = { origin: checkOrigin, methods: ['GET', 'POST'] };
 
 const app = express();
-app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin) return callback(null, true);
-    if (ALLOWED_ORIGINS.includes(origin) || origin.endsWith('.run.app')) {
-      return callback(null, true);
-    }
-    console.warn(`Blocked CORS request from origin: ${origin}`);
-    callback(new Error('Not allowed by CORS'));
-  },
-  methods: ['GET', 'POST']
-}));
+app.disable('x-powered-by');
+app.use(cors(corsOptions));
+app.get('/healthz', (_req, res) => res.json({ ok: true }));
 
 const server = http.createServer(app);
-
-const io = new Server(server, {
-  cors: {
-    origin: (origin, callback) => {
-      if (!origin) return callback(null, true);
-      if (ALLOWED_ORIGINS.includes(origin) || origin.endsWith('.run.app')) {
-        return callback(null, true);
-      }
-      console.warn(`Blocked CORS request from origin: ${origin}`);
-      callback(new Error('Not allowed by CORS'));
-    },
-    methods: ['GET', 'POST']
-  }
-});
+const io = new Server(server, { cors: corsOptions, maxHttpBufferSize: 16 * 1024 });
 
 const redisClient = new Redis(process.env.REDIS_URL || 'redis://127.0.0.1:6379');
-redisClient.on('error', (err) => console.log('Redis Client Error', err));
+redisClient.on('error', (err) => console.error('Redis Client Error', err.message));
 redisClient.on('connect', () => console.log('Connected to Redis'));
 
-const pubClient = redisClient;
-const subClient = pubClient.duplicate();
-io.adapter(createAdapter(pubClient, subClient));
+const subClient = redisClient.duplicate();
+subClient.on('error', (err) => console.error('Redis Sub Client Error', err.message));
+io.adapter(createAdapter(redisClient, subClient));
 
-// Rate limiting store (in-memory for simplicity)
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+// Per-socket rate limiting. A socket lives on exactly one instance, so in-memory is correct.
 const rateLimitStore = new Map();
 
 function checkRateLimit(socketId, eventType) {
   const now = Date.now();
   const key = `${socketId}:${eventType}`;
-  
-  if (!rateLimitStore.has(key)) {
-    rateLimitStore.set(key, { count: 0, windowStart: now });
+  let record = rateLimitStore.get(key);
+
+  if (!record || now - record.windowStart > RATE_LIMIT_WINDOW_MS) {
+    record = { count: 0, windowStart: now };
+    rateLimitStore.set(key, record);
   }
-  
-  const record = rateLimitStore.get(key);
-  
-  if (now - record.windowStart > RATE_LIMIT_WINDOW_MS) {
-    record.count = 0;
-    record.windowStart = now;
-  }
-  
+
   record.count++;
-  
-  if (record.count > RATE_LIMIT_MAX_MESSAGES) {
-    return false;
-  }
-  
-  return true;
+  return record.count <= RATE_LIMIT_MAX_EVENTS;
 }
 
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, record] of rateLimitStore.entries()) {
-    if (now - record.windowStart > RATE_LIMIT_WINDOW_MS * 2) {
-      rateLimitStore.delete(key);
-    }
+function clearRateLimits(socketId) {
+  for (const key of rateLimitStore.keys()) {
+    if (key.startsWith(`${socketId}:`)) rateLimitStore.delete(key);
   }
-}, RATE_LIMIT_WINDOW_MS * 10);
+}
 
-// Clerk JWT 검증 (pub/sub secret으로 서명된 세션 토큰)
-function verifyClerkToken(token) {
+function cleanText(value, maxLength) {
+  if (typeof value !== 'string') return '';
+  // Strip control characters, collapse whitespace
+  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLength);
+}
+
+function sanitizeUsername(value, isOwner) {
+  const name = cleanText(value, MAX_NAME_LENGTH);
+  if (!name) return isOwner ? 'Singer' : 'Guest';
+  // Audience members cannot pose as the system or the singer
+  if (!isOwner && RESERVED_NAMES.has(name.toLowerCase())) return 'Guest';
+  return name;
+}
+
+function sanitizeAvatar(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   try {
-    const secret = process.env.CLERK_SECRET_KEY;
-    if (!secret) {
-      console.warn('CLERK_SECRET_KEY not set, skipping token verification');
-      return null;
-    }
-    // Clerk의 session token 검증 (RS256/JWK 필요 시 확장)
-    // 간단한 경우: Next.js API를 통한 세션 검증 권장
-    return jwt.verify(token, secret);
-  } catch (err) {
-    console.warn('Token verification failed:', err.message);
+    return JSON.stringify(value).length <= 1024 ? value : null;
+  } catch {
     return null;
   }
 }
 
-// Prisma 클라이언트 (실시간 서버 내부용)
-// 참고: 실제로는 Next.js API를 경유하여 인증하고, 실시간 서버는 내부 인증된 요청만 처리하는 구조 권장
-// 여기서는 Redis 기반 인증 상태를 활용
+function validPerformanceId(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 100;
+}
+
+const statusKey = (performanceId) => `live_status:${performanceId}`;
+const historyKey = (performanceId) => `live_history:${performanceId}`;
+const capacityKey = (performanceId) => `live_capacity:${performanceId}`;
+
+async function getChatStatus(performanceId) {
+  return (await redisClient.get(statusKey(performanceId))) || 'closed';
+}
+
+async function setChatStatus(performanceId, status) {
+  await redisClient.set(statusKey(performanceId), status, 'EX', STATE_TTL_SECONDS);
+  io.in(performanceId).emit('chat_status', { status });
+}
 
 async function broadcastAndStore(performanceId, messageObj) {
-  const historyKey = `live_history:${performanceId}`;
   try {
-    await redisClient.rpush(historyKey, JSON.stringify(messageObj));
-    await redisClient.expire(historyKey, 86400);
-    io.in(performanceId).emit('receive_message', messageObj);
+    const key = historyKey(performanceId);
+    await redisClient
+      .multi()
+      .rpush(key, JSON.stringify(messageObj))
+      .ltrim(key, -MAX_HISTORY_MESSAGES, -1)
+      .expire(key, STATE_TTL_SECONDS)
+      .exec();
   } catch (err) {
-    console.error('Failed to store history:', err);
+    console.error('Failed to store history:', err.message);
   }
+  io.in(performanceId).emit('receive_message', messageObj);
 }
 
-// 권한 확인: Redis에 저장된 인증 정보 활용
-// 구조: Redis `auth:${socketId}` = { userId, userType, performanceId, singerId }
-async function getSocketAuth(socketId, performanceId) {
-  try {
-    const authKey = `auth:${socketId}`;
-    const authData = await redisClient.get(authKey);
-    if (!authData) return null;
-    
-    const parsed = JSON.parse(authData);
-    if (parsed.performanceId !== performanceId) return null;
-    
-    return parsed; // { userId, userType, singerId, performanceId }
-  } catch (err) {
-    console.error('Auth check failed:', err);
-    return null;
-  }
+function systemMessage(performanceId, message, extra = {}) {
+  return {
+    performanceId,
+    author: 'System',
+    message,
+    timestamp: new Date().toISOString(),
+    type: 'system',
+    ...extra,
+  };
 }
 
-// Prisma를 통한 소유권 확인 (실시간 서버에서 직접 DB 조회)
-// 참고: 실제로는 Next.js API로 권한 검증 후 브로드캐스트하는 구조가 더 안전함
-// 여기서는 임시로 Redis 인증 정보만 활용
-async function authorizeSingerControl(socketId, performanceId) {
-  const auth = await getSocketAuth(socketId, performanceId);
-  if (!auth) return false;
-  
-  // userType이 singer이고, singerId가 존재해야 함
-  if (auth.userType !== 'singer' || !auth.singerId) return false;
-  
-  // 추가: Prisma로 performance 소유권 확인 (선택적, DB 연결 시)
-  // const perf = await prisma.performance.findUnique({ where: { id: performanceId } });
-  // return perf && perf.singerId === auth.singerId;
-  
-  return true;
+async function countAudience(performanceId) {
+  const sockets = await io.in(performanceId).fetchSockets();
+  return sockets.filter((s) => s.data && s.data.authority && s.data.authority.role === 'audience').length;
 }
 
-io.on('connection', (socket) => {
-  console.log(`User Connected: ${socket.id}`);
+/**
+ * Owner-only actions. The role was fixed by the server at join time from a signed
+ * control token (socket.data.authority); a role claimed in the event payload is ignored.
+ */
+function authorizeOwnerControl(socket, data) {
+  return authority.authorizeOwnerControl(socket.data && socket.data.authority, {
+    performanceId: data && data.performanceId,
+    controlToken: data && data.controlToken,
+  });
+}
 
-  socket.on('join_room', async (data) => {
-    const { performanceId, username, capacity = 50 } = data;
-    if (!performanceId) return;
+function rejectUnauthorized(socket, event, reason) {
+  console.warn(`Unauthorized ${event} attempt from ${socket.id} (${reason})`);
+  socket.emit('authorization_error', { event, code: 'FORBIDDEN', message: 'Not authorized.' });
+}
 
-    // SECURITY: Do NOT trust userType from client. Look up from Redis.
-    // The Next.js API sets auth:{socketId} when user authenticates.
-    const authKey = `auth:${socket.id}`;
-    let userType = 'audience'; // default, unprivileged
-    let singerId = null;
+function isInRoom(socket, performanceId) {
+  return Boolean(socket.data && socket.data.authority && socket.data.authority.performanceId === performanceId);
+}
 
+/** Wraps a handler so a thrown error (e.g. Redis down) can never crash the process. */
+function safe(event, handler) {
+  return async (data) => {
     try {
-      const authData = await redisClient.get(authKey);
-      if (authData) {
-        const parsed = JSON.parse(authData);
-        if (parsed.performanceId === performanceId) {
-          userType = parsed.userType || 'audience';
-          singerId = parsed.singerId || null;
-        }
-      }
+      await handler(data && typeof data === 'object' ? data : {});
     } catch (err) {
-      console.error('Auth lookup failed:', err);
+      console.error(`Handler ${event} failed:`, err);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Socket handlers
+// ---------------------------------------------------------------------------
+io.on('connection', (socket) => {
+  socket.on('join_room', safe('join_room', async (data) => {
+    const { performanceId, controlToken } = data;
+    if (!validPerformanceId(performanceId)) return;
+
+    const previous = socket.data && socket.data.authority;
+    const wasOwnerHere = Boolean(previous && previous.role === 'owner' && previous.performanceId === performanceId);
+
+    // SECURITY: role comes from the signed control token, never from the payload.
+    const joinAuthority = authority.resolveJoinAuthority({ performanceId, controlToken });
+    const isOwner = joinAuthority.isOwner || wasOwnerHere;
+    const syncOnly = !isOwner && data.syncOnly === true;
+    const alreadyChatting = Boolean(socket.data && socket.data.chatJoined && isInRoom(socket, performanceId));
+
+    if (joinAuthority.isOwner) {
+      // The owner's token carries the room capacity configured for the performance
+      await redisClient.set(capacityKey(performanceId), String(joinAuthority.capacity), 'EX', STATE_TTL_SECONDS);
     }
 
-    const sockets = await io.in(performanceId).fetchSockets();
-    const audienceCount = sockets.filter(s => s.data && s.data.userType === 'audience').length;
-
-    if (userType === 'audience' && audienceCount >= capacity) {
-      socket.emit('join_error', { message: '채팅방 인원이 가득 찼습니다.' });
-      return;
+    if (!isOwner && !syncOnly && !alreadyChatting) {
+      const capacity = parseInt(await redisClient.get(capacityKey(performanceId)), 10) || authority.DEFAULT_CAPACITY;
+      const sockets = await io.in(performanceId).fetchSockets();
+      const chatters = sockets.filter((s) => s.id !== socket.id && s.data && s.data.chatJoined && !s.data.isOwner).length;
+      if (chatters >= capacity) {
+        socket.emit('join_error', { code: 'ROOM_FULL', message: 'The chat room is full.' });
+        return;
+      }
     }
 
-    // Store auth info in socket data (verified from Redis, not client)
-    socket.data = { performanceId, userType, username, singerId };
-    
-    // Refresh Redis TTL on join
-    await redisClient.set(authKey, JSON.stringify({
-      performanceId,
-      userType,
-      username,
-      singerId
-    }), 'EX', 86400);
+    // Leave a previously joined room so one socket is never counted twice
+    if (previous && previous.performanceId && previous.performanceId !== performanceId) {
+      socket.leave(previous.performanceId);
+    }
+
+    socket.data = {
+      authority: {
+        role: isOwner ? 'owner' : 'audience',
+        performanceId,
+        actorUserId: joinAuthority.isOwner ? joinAuthority.actorUserId : (wasOwnerHere ? previous.actorUserId : null),
+      },
+      isOwner,
+      username: sanitizeUsername(data.username, isOwner),
+      avatarConfig: sanitizeAvatar(data.avatarConfig),
+      chatJoined: !syncOnly || alreadyChatting,
+    };
 
     socket.join(performanceId);
 
-    const newCount = userType === 'audience' ? audienceCount + 1 : audienceCount;
-    io.in(performanceId).emit('update_viewing_count', { count: newCount });
+    io.in(performanceId).emit('update_viewing_count', { count: await countAudience(performanceId) });
 
-    const statusKey = `live_status:${performanceId}`;
-    const status = await redisClient.get(statusKey) || 'closed';
+    const status = await getChatStatus(performanceId);
     socket.emit('chat_status', { status });
 
-    if (status === 'open' || userType === 'singer') {
-      const historyKey = `live_history:${performanceId}`;
-      const historyStr = await redisClient.lrange(historyKey, 0, -1);
-      const history = historyStr.map(msg => JSON.parse(msg));
+    if (status === 'open' || isOwner) {
+      const raw = await redisClient.lrange(historyKey(performanceId), 0, -1);
+      const history = [];
+      for (const item of raw) {
+        try { history.push(JSON.parse(item)); } catch { /* skip corrupt entry */ }
+      }
       socket.emit('load_history', history);
     } else {
       socket.emit('load_history', []);
     }
-  });
+  }));
 
-  socket.on('open_chat', async (data) => {
+  socket.on('open_chat', safe('open_chat', async (data) => {
+    const decision = authorizeOwnerControl(socket, data);
+    if (!decision.allowed) return rejectUnauthorized(socket, 'open_chat', decision.reason);
+    if (!checkRateLimit(socket.id, 'open_chat')) return;
+
     const { performanceId } = data;
-    if (!performanceId) return;
+    await setChatStatus(performanceId, 'open');
+    await broadcastAndStore(performanceId, systemMessage(performanceId, 'Chat is now open!', { code: 'CHAT_OPENED' }));
+  }));
 
-    // SECURITY: Only singer can open chat - verify through stored auth
-    const isSinger = await authorizeSingerControl(socket.id, performanceId);
-    if (!isSinger) {
-      console.warn(`Unauthorized open_chat attempt from ${socket.id}`);
-      socket.emit('authorization_error', { event: 'open_chat', message: '권한이 없습니다.' });
-      return;
+  socket.on('chat_status_toggled', safe('chat_status_toggled', async (data) => {
+    const decision = authorizeOwnerControl(socket, data);
+    if (!decision.allowed) return rejectUnauthorized(socket, 'chat_status_toggled', decision.reason);
+    if (!checkRateLimit(socket.id, 'chat_status_toggled')) return;
+
+    const { performanceId } = data;
+    const enabled = data.enabled === true;
+    await setChatStatus(performanceId, enabled ? 'open' : 'closed');
+    if (enabled) {
+      await broadcastAndStore(performanceId, systemMessage(performanceId, 'Chat is now open!', { code: 'CHAT_OPENED' }));
+    }
+  }));
+
+  socket.on('send_message', safe('send_message', async (data) => {
+    const { performanceId } = data;
+    if (!validPerformanceId(performanceId) || !isInRoom(socket, performanceId)) return;
+    if (!checkRateLimit(socket.id, 'send_message')) return; // silently drop
+
+    const isOwner = socket.data.isOwner === true;
+    if (!isOwner) {
+      if (!socket.data.chatJoined) return;
+      if ((await getChatStatus(performanceId)) !== 'open') return;
     }
 
-    if (!checkRateLimit(socket.id, 'open_chat')) {
-      socket.emit('authorization_error', { event: 'rate_limit', message: '너무 많은 요청입니다.' });
-      return;
-    }
+    const message = cleanText(data.message, MAX_MESSAGE_LENGTH);
+    if (!message) return;
 
-    const statusKey = `live_status:${performanceId}`;
-    await redisClient.set(statusKey, 'open', 'EX', 86400);
-    io.in(performanceId).emit('chat_status', { status: 'open' });
-
+    // Author, role and timestamp are set by the server, not copied from the payload
     await broadcastAndStore(performanceId, {
       performanceId,
-      author: 'System',
-      message: '채팅창이 열렸습니다!',
-      timestamp: new Date().toISOString(),
-      type: 'system'
-    });
-  });
-
-  socket.on('send_message', async (data) => {
-    const { performanceId, userType } = data;
-    if (!performanceId) return;
-
-    if (!checkRateLimit(socket.id, 'send_message')) {
-      return; // Silently drop rate-limited messages
-    }
-
-    const statusKey = `live_status:${performanceId}`;
-    const status = await redisClient.get(statusKey) || 'closed';
-    if (status !== 'open' && userType !== 'singer') return;
-
-    await broadcastAndStore(performanceId, data);
-  });
-
-  socket.on('system_alert', async (data) => {
-    const { performanceId, message } = data;
-    if (!performanceId) return;
-
-    // SECURITY: Only singer can send system alerts
-    const isSinger = await authorizeSingerControl(socket.id, performanceId);
-    if (!isSinger) {
-      console.warn(`Unauthorized system_alert attempt from ${socket.id}`);
-      socket.emit('authorization_error', { event: 'system_alert', message: '권한이 없습니다.' });
-      return;
-    }
-
-    if (!checkRateLimit(socket.id, 'system_alert')) {
-      socket.emit('authorization_error', { event: 'rate_limit', message: '너무 많은 요청입니다.' });
-      return;
-    }
-
-    await broadcastAndStore(performanceId, {
-      performanceId,
-      author: 'System',
+      author: socket.data.username,
       message,
       timestamp: new Date().toISOString(),
-      type: 'system',
-      isAlert: true
+      type: isOwner ? 'singer' : 'audience',
+      avatarConfig: socket.data.avatarConfig,
     });
-  });
+  }));
 
-  socket.on('song_requested', async (data) => {
-    const { performanceId, title, artist, username, timestamp } = data;
-    if (!performanceId) return;
+  socket.on('system_alert', safe('system_alert', async (data) => {
+    const decision = authorizeOwnerControl(socket, data);
+    if (!decision.allowed) return rejectUnauthorized(socket, 'system_alert', decision.reason);
+    if (!checkRateLimit(socket.id, 'system_alert')) return;
 
-    if (!checkRateLimit(socket.id, 'song_requested')) {
-      socket.emit('authorization_error', { event: 'rate_limit', message: '너무 많은 요청입니다.' });
-      return;
-    }
+    const { performanceId } = data;
+    const message = cleanText(data.message, MAX_MESSAGE_LENGTH);
+    if (!message) return;
+
+    await broadcastAndStore(performanceId, systemMessage(performanceId, message, { isAlert: true }));
+  }));
+
+  socket.on('song_requested', safe('song_requested', async (data) => {
+    const { performanceId } = data;
+    if (!validPerformanceId(performanceId) || !isInRoom(socket, performanceId)) return;
+    if (!checkRateLimit(socket.id, 'song_requested')) return;
+
+    const title = cleanText(data.title, 200);
+    if (!title) return;
+    const artist = cleanText(data.artist, 200);
+    const username = sanitizeUsername(data.username || socket.data.username, false);
+
+    await broadcastAndStore(
+      performanceId,
+      systemMessage(performanceId, `🎵 ${title}${artist ? ` - ${artist}` : ''} (${username})`, {
+        isRequest: true,
+        requestData: { title, artist, username },
+      })
+    );
+    io.in(performanceId).emit('song_requested', { performanceId, title, artist, username });
+  }));
+
+  socket.on('donation_received', safe('donation_received', async (data) => {
+    const { performanceId, donationToken } = data;
+    if (!validPerformanceId(performanceId)) return;
+    if (!checkRateLimit(socket.id, 'donation_received')) return;
+
+    // SECURITY: a donation is announced only with a token the web app signed
+    // after the points were actually transferred. Amount and name come from the token.
+    const { valid, payload } = verifyDonationToken(donationToken, performanceId);
+    if (!valid) return rejectUnauthorized(socket, 'donation_received', 'INVALID_DONATION_TOKEN');
+
+    // Each token announces once
+    const ttl = Math.max(1, payload.exp - Math.floor(Date.now() / 1000));
+    const firstUse = await redisClient.set(`donation_jti:${payload.jti}`, '1', 'EX', ttl, 'NX');
+    if (!firstUse) return;
 
     await broadcastAndStore(performanceId, {
       performanceId,
       author: 'System',
-      message: `새로운 신청곡: ${title} ${artist ? ' - ' + artist : ''} (신청: ${username})`,
-      timestamp: timestamp || new Date().toISOString(),
-      type: 'system',
-      isRequest: true,
-      requestData: { title, artist, username }
-    });
-    io.in(performanceId).emit('song_requested', data);
-  });
-
-  socket.on('donation_received', async (data) => {
-    const { performanceId, username, amount } = data;
-    if (!performanceId) return;
-
-    if (!amount || typeof amount !== 'number' || amount < 1 || amount > 100000) {
-      console.warn(`Invalid donation amount from ${socket.id}: ${amount}`);
-      socket.emit('authorization_error', { event: 'donation_received', message: '잘못된 후원 금액입니다.' });
-      return;
-    }
-
-    if (!checkRateLimit(socket.id, 'donation_received')) {
-      socket.emit('authorization_error', { event: 'rate_limit', message: '너무 많은 요청입니다.' });
-      return;
-    }
-
-    await broadcastAndStore(performanceId, {
-      performanceId,
-      author: 'System',
-      message: `${username}님이 ${amount} 포인트를 후원하셨습니다! 💖`,
+      message: `${payload.name} sponsored ${payload.amount} points! 💖`,
       timestamp: new Date().toISOString(),
       type: 'donation',
-      amount,
-      donorName: username
+      amount: payload.amount,
+      donorName: payload.name,
     });
-  });
+  }));
 
-  socket.on('chat_status_toggled', async (data) => {
-    const { performanceId, enabled } = data;
-    if (!performanceId) return;
+  socket.on('song_status_updated', safe('song_status_updated', async (data) => {
+    const decision = authorizeOwnerControl(socket, data);
+    if (!decision.allowed) return rejectUnauthorized(socket, 'song_status_updated', decision.reason);
+    if (!checkRateLimit(socket.id, 'song_status_updated')) return;
 
-    // SECURITY: Only singer can toggle chat status
-    const isSinger = await authorizeSingerControl(socket.id, performanceId);
-    if (!isSinger) {
-      console.warn(`Unauthorized chat_status_toggled attempt from ${socket.id}`);
-      socket.emit('authorization_error', { event: 'chat_status_toggled', message: '권한이 없습니다.' });
-      return;
-    }
-
-    const statusKey = `live_status:${performanceId}`;
-    const newStatus = enabled ? 'open' : 'closed';
-    await redisClient.set(statusKey, newStatus, 'EX', 86400);
-    
-    io.in(performanceId).emit('chat_status', { status: newStatus });
-    if (enabled) {
-      await broadcastAndStore(performanceId, {
-        performanceId,
-        author: 'System',
-        message: '가수가 채팅방을 열었습니다!',
-        timestamp: new Date().toISOString(),
-        type: 'system'
-      });
-    }
-  });
-
-  socket.on('song_status_updated', (data) => {
     const { performanceId } = data;
-    if (performanceId) io.in(performanceId).emit('song_status_updated', data);
-  });
-
-  socket.on('performance_ended', (data) => {
-    const { performanceId } = data;
-    if (!performanceId) return;
-
-    // SECURITY: Only singer can end performance - verify through stored auth
-    authorizeSingerControl(socket.id, performanceId).then(isSinger => {
-      if (!isSinger) {
-        console.warn(`Unauthorized performance_ended attempt from ${socket.id}`);
-        socket.emit('authorization_error', { event: 'performance_ended', message: '권한이 없습니다.' });
-        return;
-      }
-      io.in(performanceId).emit('performance_ended', data);
+    io.in(performanceId).emit('song_status_updated', {
+      performanceId,
+      songId: typeof data.songId === 'string' ? data.songId : undefined,
+      status: typeof data.status === 'string' ? data.status : undefined,
     });
-  });
+  }));
+
+  socket.on('performance_ended', safe('performance_ended', async (data) => {
+    const decision = authorizeOwnerControl(socket, data);
+    if (!decision.allowed) return rejectUnauthorized(socket, 'performance_ended', decision.reason);
+
+    const { performanceId } = data;
+    await redisClient.set(statusKey(performanceId), 'closed', 'EX', STATE_TTL_SECONDS);
+    io.in(performanceId).emit('performance_ended', { performanceId });
+  }));
 
   socket.on('disconnect', () => {
-    if (socket.data && socket.data.performanceId) {
-      const perfId = socket.data.performanceId;
-      setTimeout(async () => {
-        try {
-          const sockets = await io.in(perfId).fetchSockets();
-          const count = sockets.filter(s => s.data && s.data.userType === 'audience').length;
-          io.in(perfId).emit('update_viewing_count', { count });
-        } catch (e) {
-          console.error('Error fetching sockets on disconnect', e);
-        }
-      }, 500);
-    }
+    clearRateLimits(socket.id);
+    const performanceId = socket.data && socket.data.authority && socket.data.authority.performanceId;
+    if (!performanceId) return;
+
+    setTimeout(async () => {
+      try {
+        io.in(performanceId).emit('update_viewing_count', { count: await countAudience(performanceId) });
+      } catch (err) {
+        console.error('Error updating viewing count on disconnect', err.message);
+      }
+    }, 500);
   });
 });
 
@@ -411,3 +407,12 @@ server.listen(PORT, () => {
   console.log(`Realtime Server running on port ${PORT}`);
   console.log(`Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`);
 });
+
+function shutdown() {
+  io.close(() => {
+    redisClient.quit().finally(() => process.exit(0));
+  });
+  setTimeout(() => process.exit(0), 5000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

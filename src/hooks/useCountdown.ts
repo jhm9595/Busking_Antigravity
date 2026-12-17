@@ -40,12 +40,7 @@ export function useCountdown(
         }
     }, [])
 
-    const start = useCallback((seconds?: number) => {
-        const targetSeconds = seconds ?? initialSeconds
-        setCount(targetSeconds)
-        setIsComplete(false)
-        setIsRunning(true)
-
+    const runTimer = useCallback(() => {
         clearTimer()
 
         intervalRef.current = setInterval(() => {
@@ -60,7 +55,16 @@ export function useCountdown(
                 return prev - 1
             })
         }, 1000)
-    }, [initialSeconds, clearTimer])
+    }, [clearTimer])
+
+    const start = useCallback((seconds?: number) => {
+        const targetSeconds = seconds ?? initialSeconds
+        setCount(targetSeconds)
+        setIsComplete(false)
+        setIsRunning(true)
+
+        runTimer()
+    }, [initialSeconds, runTimer])
 
     const stop = useCallback(() => {
         clearTimer()
@@ -74,10 +78,12 @@ export function useCountdown(
         setIsComplete(false)
     }, [initialSeconds, clearTimer])
 
-    // Auto-start effect
+    // Auto-start effect. The initial state already equals what start(initialSeconds)
+    // would set (count = initialSeconds, isRunning = autoStart, isComplete = false),
+    // so only the timer has to be started here.
     useEffect(() => {
         if (autoStart && initialSeconds > 0) {
-            start(initialSeconds)
+            runTimer()
         }
     }, []) // Only run once on mount
 

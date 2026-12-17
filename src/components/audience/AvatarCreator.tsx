@@ -1,7 +1,7 @@
 'use client'
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import PixelAvatar, { AvatarConfig } from './PixelAvatar'
-import { Shuffle, User, Palette, Shirt, Smile, ChevronRight, Check } from 'lucide-react'
+import { Shuffle, User, Palette, Shirt, Smile, ChevronRight, Check, type LucideIcon } from 'lucide-react'
 import { useLanguage } from '@/contexts/LanguageContext'
 
 interface AvatarCreatorProps {
@@ -14,56 +14,40 @@ const TOP_COLORS = ['#2c3e50', '#8e44ad', '#2980b9', '#27ae60', '#f1c40f', '#e74
 const BOTTOM_COLORS = ['#34495e', '#2c3e50', '#1a1a1a', '#27ae60', '#d35400', '#ecf0f1']
 const SKIN_COLORS = ['#f0c0a8', '#fcebe6', '#e0ac69', '#8d5524', '#5d4037']
 
-export default function AvatarCreator({ onComplete }: AvatarCreatorProps) {
-    const { t } = useLanguage()
-    const [nickname, setNickname] = useState('')
-    const [userType, setUserType] = useState<'anon' | 'named'>('named')
-    const [activeTab, setActiveTab] = useState<'face' | 'clothes' | 'colors'>('face')
+type AvatarTab = 'face' | 'clothes' | 'colors'
 
-    // Avatar State
-    const [config, setConfig] = useState<AvatarConfig>({
-        skinColor: '#f0c0a8',
-        hairStyle: 1,
-        hairColor: '#8d5524',
+const createRandomConfig = (): AvatarConfig => {
+    const randItem = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)]
+    const randInt = (max: number) => Math.floor(Math.random() * (max + 1))
+
+    return {
+        skinColor: randItem(SKIN_COLORS),
+        hairStyle: randInt(3),
+        hairColor: randItem(HAIR_COLORS),
         hatStyle: 0,
-        hatColor: '#34495e',
-        faceExpression: 0,
-        topStyle: 0,
-        topColor: '#3498db',
-        bottomStyle: 0,
-        bottomColor: '#34495e'
-    })
-
-    const randomize = () => {
-        const randItem = (arr: any[]) => arr[Math.floor(Math.random() * arr.length)]
-        const randInt = (max: number) => Math.floor(Math.random() * (max + 1))
-
-        setConfig({
-            skinColor: randItem(SKIN_COLORS),
-            hairStyle: randInt(3),
-            hairColor: randItem(HAIR_COLORS),
-            hatStyle: 0,
-            hatColor: '#000000',
-            faceExpression: randInt(2),
-            topStyle: randInt(2),
-            topColor: randItem(TOP_COLORS),
-            bottomStyle: randInt(2),
-            bottomColor: randItem(BOTTOM_COLORS)
-        })
+        hatColor: '#000000',
+        faceExpression: randInt(2),
+        topStyle: randInt(2),
+        topColor: randItem(TOP_COLORS),
+        bottomStyle: randInt(2),
+        bottomColor: randItem(BOTTOM_COLORS)
     }
+}
 
-    useEffect(() => { randomize() }, [])
+interface CategoryTabProps {
+    id: AvatarTab
+    icon: LucideIcon
+    label: string
+    activeTab: AvatarTab
+    onSelect: (id: AvatarTab) => void
+}
 
-    const handleComplete = () => {
-        const finalName = userType === 'anon' ? t('avatar.anonymous') : (nickname.trim() || 'Guest')
-        onComplete(finalName, config, userType)
-    }
-
-    const CategoryTab = ({ id, icon: Icon, label }: any) => (
+function CategoryTab({ id, icon: Icon, label, activeTab, onSelect }: CategoryTabProps) {
+    return (
         <button
-            onClick={() => setActiveTab(id)}
+            onClick={() => onSelect(id)}
             className="flex-1 flex flex-col items-center py-3 gap-1 transition-all"
-            style={{ 
+            style={{
                 color: activeTab === id ? 'var(--color-primary)' : 'var(--color-text-muted)',
                 backgroundColor: activeTab === id ? 'var(--color-surface-overlay)' : 'transparent'
             }}
@@ -73,37 +57,70 @@ export default function AvatarCreator({ onComplete }: AvatarCreatorProps) {
             {activeTab === id && <div className="w-1 h-1 rounded-full mt-1" style={{ backgroundColor: 'var(--color-primary)' }} />}
         </button>
     )
+}
 
-    const OptionGrid = ({ label, items, value, onChange, isColor = false }: any) => (
+// Colour grids pick the colour itself; style grids pick the index of the style
+type OptionGridProps =
+    | { label: string; isColor: true; items: string[]; value: string; onChange: (value: string) => void }
+    | { label: string; isColor?: false; items: number[]; value: number; onChange: (value: number) => void }
+
+function OptionGrid(props: OptionGridProps) {
+    const { t } = useLanguage()
+    const { label, isColor = false } = props
+    const options = props.isColor
+        ? props.items.map((item, idx) => ({ idx, color: item, selected: props.value === item, select: () => props.onChange(item) }))
+        : props.items.map((_, idx) => ({ idx, color: undefined, selected: props.value === idx, select: () => props.onChange(idx) }))
+
+    return (
         <div className="space-y-2">
             <div className="flex justify-between items-center">
                 <span className="text-[10px] font-black uppercase tracking-widest italic" style={{ color: 'var(--color-text-muted)' }}>{label}</span>
             </div>
             <div className="flex flex-wrap gap-2">
-                {items.map((item: any, idx: number) => (
+                {options.map(({ idx, color, selected, select }) => (
                     <button
                         key={idx}
-                        onClick={() => onChange(isColor ? item : idx)}
+                        onClick={select}
                         className={`transition-all duration-300 relative ${isColor
                             ? 'w-7 h-7 rounded-full border-2 hover:scale-110 shadow-sm'
                             : 'px-3 py-1.5 rounded-xl text-[10px] font-black border uppercase italic'
                             } ${isColor
-                                ? (value === item ? 'border-white scale-110 shadow-md shadow-white/20' : 'border-transparent')
-                                : (value === idx ? 'shadow-lg' : '')
+                                ? (selected ? 'border-white scale-110 shadow-md shadow-white/20' : 'border-transparent')
+                                : (selected ? 'shadow-lg' : '')
                             }`}
-                        style={isColor ? { backgroundColor: item } : { 
-                            backgroundColor: value === idx ? 'var(--color-primary)' : 'var(--color-surface)',
-                            borderColor: value === idx ? 'var(--color-primary)' : 'var(--color-border)',
-                            color: value === idx ? 'var(--color-primary-foreground)' : 'var(--color-text-muted)'
+                        style={isColor ? { backgroundColor: color } : {
+                            backgroundColor: selected ? 'var(--color-primary)' : 'var(--color-surface)',
+                            borderColor: selected ? 'var(--color-primary)' : 'var(--color-border)',
+                            color: selected ? 'var(--color-primary-foreground)' : 'var(--color-text-muted)'
                         }}
                     >
                         {!isColor && (idx === 0 ? t('avatar.options.none') : t('avatar.options.style_label').replace('{n}', idx.toString()))}
-                        {isColor && value === item && <Check className="w-3 h-3 text-white absolute inset-0 m-auto drop-shadow-md" />}
+                        {isColor && selected && <Check className="w-3 h-3 text-white absolute inset-0 m-auto drop-shadow-md" />}
                     </button>
                 ))}
             </div>
         </div>
     )
+}
+
+export default function AvatarCreator({ onComplete }: AvatarCreatorProps) {
+    const { t } = useLanguage()
+    const [nickname, setNickname] = useState('')
+    const [userType, setUserType] = useState<'anon' | 'named'>('named')
+    const [activeTab, setActiveTab] = useState<AvatarTab>('face')
+
+    // Avatar State: starts from a random look. This component is only mounted
+    // on the client (after the user opens the avatar setup), never server-rendered.
+    const [config, setConfig] = useState<AvatarConfig>(createRandomConfig)
+
+    const randomize = () => {
+        setConfig(createRandomConfig())
+    }
+
+    const handleComplete = () => {
+        const finalName = userType === 'anon' ? t('avatar.anonymous') : (nickname.trim() || 'Guest')
+        onComplete(finalName, config, userType)
+    }
 
     return (
         <div className="w-full max-w-sm rounded-[40px] border shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in duration-500" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
@@ -168,9 +185,9 @@ export default function AvatarCreator({ onComplete }: AvatarCreatorProps) {
 
             {/* 2. CATEGORY TABS */}
             <div className="flex px-4 border-y" style={{ backgroundColor: 'var(--color-surface-overlay)', borderColor: 'var(--color-border)' }}>
-                <CategoryTab id="face" icon={Smile} label="Style" />
-                <CategoryTab id="clothes" icon={Shirt} label="Outfit" />
-                <CategoryTab id="colors" icon={Palette} label="Palette" />
+                <CategoryTab id="face" icon={Smile} label="Style" activeTab={activeTab} onSelect={setActiveTab} />
+                <CategoryTab id="clothes" icon={Shirt} label="Outfit" activeTab={activeTab} onSelect={setActiveTab} />
+                <CategoryTab id="colors" icon={Palette} label="Palette" activeTab={activeTab} onSelect={setActiveTab} />
             </div>
 
             {/* 3. SETTINGS SHEET */}

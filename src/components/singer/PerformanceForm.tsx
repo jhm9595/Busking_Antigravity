@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic'
 import styles from '@/styles/singer/PerformanceForm.module.css'
 import SongSelector from './SongSelector'
 import { useLanguage } from '@/contexts/LanguageContext'
+import type { SingerSong } from '@/hooks/useSingerResources'
 import { DateTimeInputField, RequiredMark, TextInputField } from '@/components/common/FormFields'
 
 // Dynamic MapPicker
@@ -16,7 +17,7 @@ const MapPicker = dynamic(() => import('@/components/common/MapPicker'), {
 
 interface PerformanceFormProps {
     singerId: string
-    allSongs: any[]
+    allSongs: SingerSong[]
     availablePoints: number
     onSuccess: () => void
 }
@@ -203,9 +204,9 @@ export default function PerformanceForm({ singerId, allSongs, availablePoints, o
                     alert(`${t('performance.form.error_submit')}\nReason: ${error}`)
                 }
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('Failed to register:', error)
-            alert(`${t('performance.form.error_submit')}\nError: ${error.message}`)
+            alert(`${t('performance.form.error_submit')}\nError: ${error instanceof Error ? error.message : String(error)}`)
         } finally {
             setIsSubmitting(false)
         }
@@ -350,7 +351,7 @@ export default function PerformanceForm({ singerId, allSongs, availablePoints, o
                     <span>{isSubmitting ? t('performance.form.registering') : t('performance.form.register')}</span>
                     {!isSubmitting && costPreview > 0 && (
                         <span className="text-[10px] opacity-70 font-normal mt-0.5">
-                            ({costPreview.toLocaleString()}P 소모)
+                            {t('common.points_cost', { points: costPreview.toLocaleString() })}
                         </span>
                     )}
                 </div>

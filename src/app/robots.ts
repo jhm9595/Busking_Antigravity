@@ -1,4 +1,5 @@
 import { type MetadataRoute } from 'next'
+import { getAppUrl } from '@/lib/app-url'
 
 export const dynamic = 'force-static'
 
@@ -8,7 +9,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: 'Googlebot',
         allow: ['/'],
-        disallow: ['/dashboard', '/singer/dashboard', '/live', '/api/'],
+        disallow: ['/dashboard', '/singer/dashboard', '/singer/live', '/admin', '/api/'],
       },
       {
         userAgent: 'Mediapartners-Google',
@@ -21,9 +22,9 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: ['/'],
-        disallow: ['/dashboard', '/singer/dashboard', '/live', '/api/', '/private/'],
+        disallow: ['/dashboard', '/singer/dashboard', '/singer/live', '/admin', '/api/'],
       },
     ],
-    sitemap: `${process.env.NEXT_PUBLIC_APP_URL || 'https://minimic.app'}/sitemap.xml`,
+    sitemap: `${getAppUrl()}/sitemap.xml`,
   }
 }

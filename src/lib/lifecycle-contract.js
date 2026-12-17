@@ -6,11 +6,24 @@
 /**
  * Analyzes a GET route source to verify it does NOT write to the database.
  * @param {string} routePath - The route file path (for error messages)
- * @param {string} source - The source code of the GET handler
+ * @param {string} fileSource - The full source of the route file
  * @returns {{ passesNoWriteContract: boolean, reasons: string[] }}
  */
-function evaluateGetHandlerNoWriteContract(routePath, source) {
+function extractGetHandler(fileSource) {
+    const start = fileSource.search(/export\s+async\s+function\s+GET\b/)
+    if (start === -1) return null
+    const rest = fileSource.slice(start + 1)
+    const next = rest.search(/export\s+async\s+function\s+\w+/)
+    return next === -1 ? fileSource.slice(start) : fileSource.slice(start, start + 1 + next)
+}
+
+function evaluateGetHandlerNoWriteContract(routePath, fileSource) {
     const reasons = []
+    // Only the GET handler is under contract; POST/PATCH in the same file may write.
+    const source = extractGetHandler(fileSource)
+    if (source === null) {
+        return { routePath, hasGetHandler: false, passesNoWriteContract: false, reasons: ['No GET handler found'], foundWrites: [], usesSharedResolver: false }
+    }
 
     // Check for Prisma write operations
     const writePatterns = [
@@ -44,6 +57,8 @@ function evaluateGetHandlerNoWriteContract(routePath, source) {
     }
 
     return {
+        routePath,
+        hasGetHandler: true,
         passesNoWriteContract: foundWrites.length === 0,
         reasons,
         foundWrites,

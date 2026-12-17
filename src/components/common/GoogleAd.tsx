@@ -9,6 +9,12 @@ interface GoogleAdProps {
     className?: string
 }
 
+declare global {
+    interface Window {
+        adsbygoogle?: Record<string, unknown>[]
+    }
+}
+
 const AD_SENSE_CLIENT_ID = 'ca-pub-3509429679243965'
 const ADS_ENABLED = process.env.NEXT_PUBLIC_ADS_ENABLED === 'true'
 
@@ -20,8 +26,8 @@ export default function GoogleAd({ slot, format = 'auto', responsive = true, cla
         if (isAdConfigured && adRef.current) {
                 try {
                     // Push ad to all ad slots
-                    (window as any).adsbygoogle = (window as any).adsbygoogle || []
-                    ;(window as any).adsbygoogle.push({})
+                    window.adsbygoogle = window.adsbygoogle || []
+                    window.adsbygoogle.push({})
                 } catch (e) {
                     console.error('AdSense error:', e)
                 }

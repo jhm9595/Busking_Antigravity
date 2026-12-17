@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useCallback, useSyncExternalStore } from 'react'
 
 type SetValue<T> = T | ((prevValue: T) => T)
 type RemoveValue = () => void
@@ -10,6 +10,14 @@ interface UseLocalStorageReturn<T> {
     setValue: (value: SetValue<T>) => void
     removeValue: RemoveValue
     isLoading: boolean
+}
+
+// Nothing to subscribe to: the value only differs between server and client
+const subscribeNoop = () => () => { }
+
+/** true on the server and while hydrating, false once running in the browser */
+function useIsHydrating(): boolean {
+    return useSyncExternalStore(subscribeNoop, () => false, () => true)
 }
 
 export function useLocalStorage<T>(
@@ -31,24 +39,24 @@ export function useLocalStorage<T>(
         }
     })
 
-    const [isLoading, setIsLoading] = useState(true)
+    const isLoading = useIsHydrating()
 
-    // Initialize on mount
-    useEffect(() => {
-        if (typeof window === 'undefined') {
-            setIsLoading(false)
-            return
-        }
-        try {
-            const item = window.localStorage.getItem(key)
-            if (item) {
-                setStoredValue(JSON.parse(item) as T)
+    // Re-read when the key changes (state adjusted during render; the value for
+    // the initial key is already read by the lazy initialiser above)
+    const [loadedKey, setLoadedKey] = useState(key)
+    if (loadedKey !== key) {
+        setLoadedKey(key)
+        if (typeof window !== 'undefined') {
+            try {
+                const item = window.localStorage.getItem(key)
+                if (item) {
+                    setStoredValue(JSON.parse(item) as T)
+                }
+            } catch (error) {
+                console.warn(`Error reading localStorage key "${key}":`, error)
             }
-        } catch (error) {
-            console.warn(`Error reading localStorage key "${key}":`, error)
         }
-        setIsLoading(false)
-    }, [key])
+    }
 
     // Return a wrapped version of useState's setter function that
     // persists the new value to localStorage.
@@ -93,17 +101,17 @@ export function useLocalStorageString(
         return window.localStorage.getItem(key) ?? initialValue
     })
 
-    const [isLoading, setIsLoading] = useState(true)
+    const isLoading = useIsHydrating()
 
-    useEffect(() => {
-        if (typeof window === 'undefined') {
-            setIsLoading(false)
-            return
+    // Re-read when the key changes (state adjusted during render)
+    const [loadedKey, setLoadedKey] = useState(key)
+    if (loadedKey !== key) {
+        setLoadedKey(key)
+        if (typeof window !== 'undefined') {
+            const item = window.localStorage.getItem(key)
+            if (item) setStoredValue(item)
         }
-        const item = window.localStorage.getItem(key)
-        if (item) setStoredValue(item)
-        setIsLoading(false)
-    }, [key])
+    }
 
     const setValue: UseLocalStorageReturn<string>['setValue'] = useCallback(
         (value: SetValue<string>) => {

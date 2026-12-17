@@ -1,46 +1,35 @@
-
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { getActorUserId } from '@/lib/access'
 
+// GET: singers the signed-in user follows. The id in the path must be the caller's own.
 export async function GET(
-    request: Request,
-    { params }: { params: Promise<{ id: string }> } // id is fanId
+    _request: Request,
+    { params }: { params: Promise<{ id: string }> }
 ) {
     try {
         const { id } = await params
-        // Fetch singers followed by fanId
-        const follows = await prisma.follow.findMany({
-            where: { fanId: id },
-            select: { singerId: true }
-        })
-
-        if (follows.length === 0) {
+        const actorUserId = await getActorUserId()
+        if (!actorUserId || actorUserId !== id) {
             return NextResponse.json([])
         }
 
-        const singerIds = follows.map(f => f.singerId)
-
-        // Find singer profiles
-        const singers = await prisma.singer.findMany({
-            where: { id: { in: singerIds } },
+        const follows = await prisma.follow.findMany({
+            where: { fanId: actorUserId },
             select: {
-                id: true,
-                stageName: true,
-                profile: {
+                singer: {
                     select: {
-                        avatarUrl: true
+                        id: true,
+                        stageName: true,
+                        profile: { select: { avatarUrl: true } }
                     }
                 }
             }
         })
 
-        return NextResponse.json(singers)
-
+        return NextResponse.json(follows.map((follow) => follow.singer))
     } catch (error) {
         console.error('Error fetching following:', error)
-        return NextResponse.json(
-            { error: 'Internal Server Error' },
-            { status: 500 }
-        )
+        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
     }
 }

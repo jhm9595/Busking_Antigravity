@@ -97,7 +97,7 @@ export default function ExplorePage() {
 
     const fetchFollowing = async () => {
         if (typeof window === 'undefined') return
-        const fanId = user?.id || localStorage.getItem('busking_fan_id')
+        const fanId = user?.id
         if (!fanId) return
         try {
             const res = await fetch(`/api/fans/${fanId}/following`)
@@ -113,11 +113,7 @@ export default function ExplorePage() {
 
     const fetchPerformances = useCallback(async () => {
         try {
-            let fanId = null
-            if (typeof window !== 'undefined') {
-                fanId = user?.id || localStorage.getItem('busking_fan_id')
-            }
-            const res = await fetch(`/api/performances${fanId ? `?fanId=${fanId}` : ''}`)
+            const res = await fetch('/api/performances')
             if (!res.ok) {
                 return []
             }

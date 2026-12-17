@@ -1,7 +1,33 @@
 import { useState, useEffect, useCallback } from 'react'
 
+// Shapes returned by GET /api/singers/[id] (dates arrive as ISO strings)
+export interface SingerSong {
+    id: string
+    singerId: string
+    title: string
+    artist: string
+    youtubeUrl: string | null
+    createdAt: string
+}
+
+export interface SingerPerformance {
+    id: string
+    singerId: string
+    title: string
+    locationText: string
+    locationLat: number | null
+    locationLng: number | null
+    startTime: string
+    endTime: string | null
+    status: string
+    chatEnabled: boolean
+    streamingEnabled: boolean
+    songs?: SingerSong[]
+    performanceSongs?: { song: SingerSong }[]
+}
+
 export function useSongs(singerId: string | undefined | null, refreshKey?: number) {
-    const [songs, setSongs] = useState<unknown[]>([])
+    const [songs, setSongs] = useState<SingerSong[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<unknown>(null)
 
@@ -30,7 +56,7 @@ export function useSongs(singerId: string | undefined | null, refreshKey?: numbe
 }
 
 export function usePerformances(singerId: string | undefined | null, refreshKey?: number) {
-    const [performances, setPerformances] = useState<unknown[]>([])
+    const [performances, setPerformances] = useState<SingerPerformance[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<unknown>(null)
 

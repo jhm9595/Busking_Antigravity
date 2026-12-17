@@ -13,10 +13,17 @@ env:
   SERVICE_NAME: busking-realtime-server
   GAR_LOCATION: us-central1 # Artifact Registry region
   REPOSITORY: busking-images
-  REDIS_URL: your-upstash-redis-url # Replace with hosted Redis URL
+
+concurrency:
+  group: deploy-realtime
+  cancel-in-progress: false
 
 jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
   deploy-chat:
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: 'read'
@@ -57,5 +64,8 @@ jobs:
           region: ${{ env.REGION }}
           image: ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.SERVICE_NAME }}:${{ github.sha }}
           env_vars: |
+            NODE_ENV=production
             REDIS_URL=${{ secrets.REDIS_URL }}
+            REALTIME_CONTROL_TOKEN_SECRET=${{ secrets.REALTIME_CONTROL_TOKEN_SECRET }}
+            ALLOWED_ORIGINS=${{ vars.REALTIME_ALLOWED_ORIGINS || 'https://minimic.minibig.pw,https://busking.minibig.pw' }}
           flags: '--allow-unauthenticated --port=4000 --concurrency=80 --cpu=1 --memory=512Mi'

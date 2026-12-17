@@ -2,32 +2,9 @@
 
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
-import { useState, useEffect } from 'react'
-import { MapContainer, TileLayer, Marker } from 'react-leaflet'
-import 'leaflet/dist/leaflet.css'
+import { useState, type FormEvent } from 'react'
 import { MapPin, Save, Plus } from 'lucide-react'
 import { useLanguage } from '@/contexts/LanguageContext'
-
-function MapSelector({ setLat, setLng }: { setLat: any; setLng: any }) {
-  const L = require('leaflet')
-  
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    
-    const map = L.map('venue-map')
-    
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map)
-    
-    map.on('click', (e: any) => {
-      setLat(e.latlng.lat)
-      setLng(e.latlng.lng)
-    })
-    
-    return () => { map.remove() }
-  }, [])
-  
-  return null
-}
 
 export default function VenueRegistrationPage() {
   const { t } = useLanguage()
@@ -41,7 +18,7 @@ export default function VenueRegistrationPage() {
   const [lng, setLng] = useState<number | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = async (e: any) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!name || !address) return
     
@@ -56,7 +33,7 @@ export default function VenueRegistrationPage() {
       
       alert(t('venue.registration.success') || 'Venue registered!')
       router.push('/venue/dashboard')
-    } catch (error: any) {
+    } catch (error) {
       console.error('Venue registration error:', error)
       alert(t('venue.registration.error') || 'Failed to register')
     } finally {

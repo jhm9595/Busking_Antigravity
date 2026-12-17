@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { auth } from '@clerk/nextjs/server'
+import type { Prisma } from '@prisma/client'
 
 // Dynamic route for individual performance operations
 type RouteContext = { params: Promise<{ id: string }> }
@@ -74,6 +75,9 @@ export async function PATCH(
         switch (action) {
             case 'update_status': {
                 const { status } = body
+                if (!['scheduled', 'live', 'completed', 'canceled'].includes(status)) {
+                    return NextResponse.json({ error: 'Invalid status' }, { status: 400 })
+                }
                 await prisma.performance.update({
                     where: { id },
                     data: { status }
@@ -87,7 +91,7 @@ export async function PATCH(
                 const { enabled } = body
                 await prisma.performance.update({
                     where: { id },
-                    data: { chatEnabled: enabled }
+                    data: { chatEnabled: Boolean(enabled) }
                 })
                 revalidatePath(`/live/${id}`)
                 revalidatePath('/singer/live')
@@ -97,14 +101,14 @@ export async function PATCH(
             case 'update': {
                 const { title, locationText, lat, lng, startTime, endTime, chatEnabled } = body
                 
-                const updateData: any = {}
-                if (title) updateData.title = title
-                if (locationText) updateData.locationText = locationText
-                if (lat) updateData.locationLat = lat
-                if (lng) updateData.locationLng = lng
+                const updateData: Prisma.PerformanceUpdateInput = {}
+                if (title) updateData.title = String(title).slice(0, 200)
+                if (locationText) updateData.locationText = String(locationText).slice(0, 300)
+                if (typeof lat === 'number') updateData.locationLat = lat
+                if (typeof lng === 'number') updateData.locationLng = lng
                 if (startTime) updateData.startTime = new Date(startTime)
                 if (endTime) updateData.endTime = new Date(endTime)
-                if (chatEnabled !== undefined) updateData.chatEnabled = chatEnabled
+                if (chatEnabled !== undefined) updateData.chatEnabled = Boolean(chatEnabled)
 
                 await prisma.performance.update({
                     where: { id },

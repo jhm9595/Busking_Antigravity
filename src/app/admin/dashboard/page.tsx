@@ -1,35 +1,12 @@
 'use client'
 
-import { createClient } from '@/lib/supabase/client'
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Users, Music, MapPin, BarChart3, Shield, LogOut } from 'lucide-react'
-import { useLanguage } from '@/contexts/LanguageContext'
+import { Users, Music, MapPin, BarChart3, Shield } from 'lucide-react'
 
+// Access control and sign-out live in the admin layout.
 export default function AdminDashboard() {
-  const { t } = useLanguage()
-  const router = useRouter()
-  const supabase = createClient()
-
-  const handleLogout = async () => {
-    await supabase.auth.signOut()
-    router.refresh()
-    router.push('/')
-  }
-
   return (
     <div className="bg-background text-foreground min-h-screen font-display">
-      <header className="border-b border-border bg-card/50 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex justify-between items-center">
-          <h1 className="text-xl md:text-2xl font-black tracking-tight">🛡 Admin Dashboard</h1>
-          <button
-            onClick={handleLogout}
-            className="p-2 hover:bg-white/10 rounded-xl text-muted-foreground hover:text-foreground transition-all"
-          >
-            <LogOut className="w-5 h-5" />
-          </button>
-        </div>
-      </header>
 
       <main className="max-w-7xl mx-auto px-4 py-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

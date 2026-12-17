@@ -2,35 +2,81 @@
 
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
+import {
+    requireAuthenticatedWrite,
+    requireOwnerWrite,
+    getActorUserId,
+    type WriteAccess,
+} from '@/lib/access'
+import { creditPoints, debitPoints, isValidPointAmount } from '@/lib/points'
+import { createRealtimeControlToken, createDonationToken } from '@/lib/realtime-control-token'
+
+// Every function in this file is a public HTTP endpoint (server action).
+// None of them may trust an id passed by the caller: identity always comes
+// from Clerk via requireAuthenticatedWrite() / requireOwnerWrite().
+
+const CHAT_OPEN_COST = 100
+const WELCOME_BONUS_POINTS = 2000
+
+type PerformanceStatus = 'scheduled' | 'live' | 'completed' | 'canceled'
+type SongStatus = 'pending' | 'completed'
+
+function denied(statusCode: number) {
+    return { success: false as const, error: statusCode === 401 ? 'UNAUTHORIZED' : 'FORBIDDEN' }
+}
+
+function assertAllowed(access: WriteAccess): asserts access is WriteAccess & { actorUserId: string } {
+    if (!access.allowed || !access.actorUserId) {
+        throw new Error(access.statusCode === 401 ? 'UNAUTHORIZED' : 'FORBIDDEN')
+    }
+}
+
+/** Owner check for anything hanging off a performance. */
+async function requirePerformanceOwner(performanceId: string): Promise<WriteAccess> {
+    const performance = await prisma.performance.findUnique({
+        where: { id: performanceId },
+        select: { singerId: true }
+    })
+    if (!performance) {
+        return { allowed: false, statusCode: 404, reason: 'reject-not-found', actorUserId: null }
+    }
+    const access = await requireOwnerWrite(performance.singerId)
+    return access
+}
+
+function cleanText(value: unknown, maxLength: number): string {
+    return typeof value === 'string' ? value.trim().slice(0, maxLength) : ''
+}
 
 // --- Profile & Singer Sync ---
 export async function syncUserProfile(user: { id: string, email?: string, fullName?: string | null, imageUrl?: string | null }) {
+    const access = await requireOwnerWrite(user.id)
+    if (!access.allowed) return denied(access.statusCode)
+
     try {
         const existing = await prisma.profile.findUnique({ where: { id: user.id } })
-        
+
         if (!existing) {
-            // Give 2000 free points to new users on first sync
-            await prisma.profile.create({
-                data: {
-                    id: user.id,
-                    email: user.email,
-                    role: 'audience',
-                    nickname: user.fullName || `user_${user.id.slice(-4)}`,
-                    avatarUrl: user.imageUrl,
-                    points: 2000
-                },
-            })
-            // Record welcome bonus
-            await prisma.pointTransaction.create({
-                data: {
+            // New users get a one-time welcome bonus, recorded in the ledger atomically
+            await prisma.$transaction(async (tx) => {
+                await tx.profile.create({
+                    data: {
+                        id: user.id,
+                        email: user.email,
+                        role: 'audience',
+                        nickname: cleanText(user.fullName, 40) || `user_${user.id.slice(-4)}`,
+                        avatarUrl: user.imageUrl,
+                        points: 0
+                    },
+                })
+                await creditPoints(tx, {
                     profileId: user.id,
-                    amount: 2000,
+                    amount: WELCOME_BONUS_POINTS,
                     type: 'REWARD',
                     description: 'Welcome Bonus Points'
-                }
+                })
             })
         } else {
-            // Efficiency: Only update if changed
             const needsUpdate = existing.email !== user.email || existing.avatarUrl !== user.imageUrl
             if (needsUpdate) {
                 await prisma.profile.update({
@@ -42,214 +88,251 @@ export async function syncUserProfile(user: { id: string, email?: string, fullNa
                 })
             }
         }
-        return { success: true }
+        return { success: true as const }
     } catch (error) {
         console.error('Sync Error:', error)
-        return { success: false, error }
+        return { success: false as const, error: 'SYNC_FAILED' }
     }
 }
 
-export async function checkNicknameUnique(nickname: string, excludeUserId?: string) {
+async function isNicknameUnique(nickname: string, excludeUserId?: string) {
     const existing = await prisma.profile.findFirst({
         where: {
             nickname: { equals: nickname, mode: 'insensitive' },
             NOT: excludeUserId ? { id: excludeUserId } : undefined
-        }
+        },
+        select: { id: true }
     })
     return !existing
 }
 
+export async function checkNicknameUnique(nickname: string, excludeUserId?: string) {
+    return isNicknameUnique(nickname, excludeUserId)
+}
+
 export async function updateNickname(userId: string, newNickname: string) {
+    const access = await requireOwnerWrite(userId)
+    if (!access.allowed) return denied(access.statusCode)
+
+    const nickname = cleanText(newNickname, 40)
+    if (!nickname) return { success: false as const, error: 'NICKNAME_REQUIRED' }
+
     try {
-        const isUnique = await checkNicknameUnique(newNickname, userId)
-        if (!isUnique) return { success: false, error: 'NICKNAME_DUPLICATE' }
+        const isUnique = await isNicknameUnique(nickname, userId)
+        if (!isUnique) return { success: false as const, error: 'NICKNAME_DUPLICATE' }
 
         await prisma.profile.update({
             where: { id: userId },
-            data: { nickname: newNickname }
+            data: { nickname }
         })
         revalidatePath('/singer/dashboard')
-        return { success: true }
+        return { success: true as const }
     } catch (error) {
-        return { success: false, error }
+        console.error('Update nickname failed:', error)
+        return { success: false as const, error: 'UPDATE_FAILED' }
     }
 }
 
 export async function registerSinger(user: { id: string, stageName: string }) {
+    const access = await requireOwnerWrite(user.id)
+    if (!access.allowed) return denied(access.statusCode)
+
+    const stageName = cleanText(user.stageName, 40)
+    if (!stageName) return { success: false as const, error: 'NICKNAME_REQUIRED' }
+
     try {
-        const isUnique = await checkNicknameUnique(user.stageName, user.id)
+        const isUnique = await isNicknameUnique(stageName, user.id)
         if (!isUnique) {
-            return { success: false, error: 'NICKNAME_DUPLICATE' }
+            return { success: false as const, error: 'NICKNAME_DUPLICATE' }
         }
 
         await prisma.$transaction(async (tx) => {
-            // Update Profile to role: 'singer'
             await tx.profile.update({
                 where: { id: user.id },
                 data: {
                     role: 'singer',
-                    nickname: user.stageName
+                    nickname: stageName
                 }
             })
 
-            // Create Singer profile
             await tx.singer.upsert({
                 where: { id: user.id },
-                update: {
-                    stageName: user.stageName,
-                },
+                update: { stageName },
                 create: {
                     id: user.id,
-                    stageName: user.stageName,
+                    stageName,
                     isVerified: false,
                     fanCount: 0,
                 },
             })
         })
         revalidatePath('/singer/dashboard')
-        return { success: true }
+        return { success: true as const }
     } catch (error) {
         console.error('Register Singer Error:', error)
-        return { success: false, error }
+        return { success: false as const, error: 'REGISTER_FAILED' }
     }
 }
 
 export async function updateSingerProfile(singerId: string, data: { bio?: string, socialLinks?: string, hairColor?: string, topColor?: string, bottomColor?: string }) {
+    const access = await requireOwnerWrite(singerId)
+    if (!access.allowed) return denied(access.statusCode)
+
     try {
+        // Whitelist: never spread client input into a Prisma update
         await prisma.singer.update({
             where: { id: singerId },
-            data
+            data: {
+                bio: data.bio,
+                socialLinks: data.socialLinks,
+                hairColor: data.hairColor,
+                topColor: data.topColor,
+                bottomColor: data.bottomColor,
+            }
         })
         revalidatePath('/singer/dashboard')
         revalidatePath(`/singer/${singerId}`)
-        return { success: true }
+        return { success: true as const }
     } catch (error) {
-        return { success: false, error }
+        console.error('Update singer profile failed:', error)
+        return { success: false as const, error: 'UPDATE_FAILED' }
     }
 }
 
 // --- Point System ---
+/** A user can only read their own balance. Anyone else (including guests) sees 0. */
 export async function getUserPoints(userId: string) {
+    const actorUserId = await getActorUserId()
+    if (!actorUserId || actorUserId !== userId) return 0
+
     const profile = await prisma.profile.findUnique({
-        where: { id: userId },
+        where: { id: actorUserId },
         select: { points: true }
     })
     return profile?.points || 0
 }
 
-export async function chargePoints(userId: string, amount: number) {
+// NOTE: there is intentionally no "chargePoints" action. Points are credited only
+// by the payment approval route (src/app/api/payment/kakao/approve) after the
+// payment provider confirms the charge.
+
+export async function sponsorSinger(fanId: string, singerId: string, amount: number, performanceId?: string) {
+    const access = await requireOwnerWrite(fanId)
+    if (!access.allowed || !access.actorUserId) return denied(access.statusCode)
+
+    const actorUserId = access.actorUserId
+    if (!isValidPointAmount(amount)) return { success: false as const, error: 'INVALID_AMOUNT' }
+    if (actorUserId === singerId) return { success: false as const, error: 'CANNOT_SPONSOR_SELF' }
+
     try {
-        const profile = await prisma.profile.update({
-            where: { id: userId },
-            data: { points: { increment: amount } }
-        })
-        await prisma.pointTransaction.create({
-            data: {
-                profileId: userId,
+        const fanName = await prisma.$transaction(async (tx) => {
+            const [fan, singer] = await Promise.all([
+                tx.profile.findUnique({ where: { id: actorUserId }, select: { nickname: true } }),
+                tx.singer.findUnique({ where: { id: singerId }, select: { id: true } })
+            ])
+            if (!singer) throw new Error('SINGER_NOT_FOUND')
+            if (!fan) throw new Error('INSUFFICIENT_POINTS')
+
+            await debitPoints(tx, {
+                profileId: actorUserId,
                 amount,
-                type: 'CHARGE',
-                description: 'Point charged'
-            }
+                type: 'SPONSORSHIP',
+                targetSingerId: singerId,
+                description: `Sponsored singer ${singerId}`
+            })
+
+            await creditPoints(tx, {
+                profileId: singerId,
+                amount,
+                type: 'REWARD',
+                description: `Received sponsorship from fan ${actorUserId}`
+            })
+
+            return fan.nickname || 'Anonymous'
         })
-        revalidatePath('/singer/dashboard')
-        return { success: true, points: profile.points }
+
+        // Proof for the realtime server that this donation really happened
+        const donationToken = performanceId
+            ? createDonationToken({ userId: actorUserId, performanceId, amount, displayName: fanName })
+            : null
+
+        return { success: true as const, donationToken }
     } catch (error) {
-        return { success: false, error }
+        const message = error instanceof Error ? error.message : 'UNKNOWN_ERROR'
+        if (message !== 'INSUFFICIENT_POINTS') console.error('Sponsorship failed:', error)
+        return { success: false as const, error: message }
     }
 }
 
-export async function sponsorSinger(fanId: string, singerId: string, amount: number) {
+export async function spendPointsForChat(singerId: string, performanceId: string) {
+    const access = await requirePerformanceOwner(performanceId)
+    if (!access.allowed || !access.actorUserId) return denied(access.statusCode)
+
+    const actorUserId = access.actorUserId
     try {
-        return await prisma.$transaction(async (tx) => {
-            // 1. Deduct from fan
-            const fan = await tx.profile.findUnique({ where: { id: fanId } })
-            if (!fan || fan.points < amount) throw new Error('INSUFFICIENT_POINTS')
-
-            await tx.profile.update({
-                where: { id: fanId },
-                data: { points: { decrement: amount } }
-            })
-
-            // 2. Add to singer (singer's profile)
-            await tx.profile.update({
-                where: { id: singerId },
-                data: { points: { increment: amount } }
-            })
-
-            // 3. Record transactions
-            await tx.pointTransaction.create({
-                data: {
-                    profileId: fanId,
-                    amount: -amount,
-                    type: 'SPONSORSHIP',
-                    targetSingerId: singerId,
-                    description: `Sponsored singer ${singerId}`
-                }
-            })
-
-            await tx.pointTransaction.create({
-                data: {
-                    profileId: singerId,
-                    amount: amount,
-                    type: 'REWARD',
-                    description: `Received sponsorship from fan ${fanId}`
-                }
-            })
-
-            return { success: true }
-        })
-    } catch (error: any) {
-        console.error('Sponsorship failed:', error)
-        return { success: false, error: error.message }
-    }
-}
-
-export async function usePointsForChat(singerId: string, performanceId: string) {
-    const CHAT_OPEN_COST = 100 // Example cost
-    try {
-        return await prisma.$transaction(async (tx) => {
-            const profile = await tx.profile.findUnique({ where: { id: singerId } })
-            if (!profile || profile.points < CHAT_OPEN_COST) throw new Error('INSUFFICIENT_POINTS')
-
-            await tx.profile.update({
-                where: { id: singerId },
-                data: { points: { decrement: CHAT_OPEN_COST } }
-            })
-
-            await tx.pointTransaction.create({
-                data: {
-                    profileId: singerId,
-                    amount: -CHAT_OPEN_COST,
-                    type: 'CHAT_OPEN',
-                    description: `Opened chat for performance ${performanceId}`
-                }
+        await prisma.$transaction(async (tx) => {
+            await debitPoints(tx, {
+                profileId: actorUserId,
+                amount: CHAT_OPEN_COST,
+                type: 'CHAT_OPEN',
+                description: `Opened chat for performance ${performanceId}`
             })
 
             await tx.performance.update({
                 where: { id: performanceId },
                 data: { chatEnabled: true }
             })
-
-            return { success: true }
         })
-    } catch (error: any) {
-        return { success: false, error: error.message }
+        revalidatePath(`/live/${performanceId}`)
+        return { success: true as const }
+    } catch (error) {
+        return { success: false as const, error: error instanceof Error ? error.message : 'UNKNOWN_ERROR' }
     }
 }
 
-// --- Singer Data & Performances ---
+// --- Realtime ---
+/**
+ * Issues the signed token that proves to the realtime server that this socket
+ * belongs to the owner of the performance.
+ */
+export async function createRealtimeOwnerControlToken(performanceId: string) {
+    const access = await requirePerformanceOwner(performanceId)
+    if (!access.allowed || !access.actorUserId) return { ...denied(access.statusCode), token: null }
+
+    const [performance, singer] = await Promise.all([
+        prisma.performance.findUnique({ where: { id: performanceId }, select: { chatCapacity: true } }),
+        prisma.singer.findUnique({ where: { id: access.actorUserId }, select: { stageName: true } })
+    ])
+
+    const token = createRealtimeControlToken({
+        userId: access.actorUserId,
+        performanceId,
+        role: 'owner',
+        capacity: performance?.chatCapacity ?? 50,
+        displayName: singer?.stageName
+    })
+
+    if (!token) {
+        console.error('REALTIME_CONTROL_TOKEN_SECRET is not configured; cannot issue owner control token')
+        return { success: false as const, error: 'REALTIME_NOT_CONFIGURED', token: null }
+    }
+
+    return { success: true as const, token }
+}
+
+// --- Singer Data & Performances (public reads) ---
 export async function getSinger(id: string) {
-    const singer = await prisma.singer.findUnique({
+    return await prisma.singer.findUnique({
         where: { id },
-        include: { 
-            profile: true,
+        include: {
+            // Public profile fields only: never expose email or point balance
+            profile: { select: { id: true, nickname: true, avatarUrl: true, role: true } },
             performances: {
                 where: { status: { not: 'canceled' } },
                 orderBy: { startTime: 'desc' }
             }
         }
     })
-    return singer
 }
 
 export async function getPerformances(singerId: string) {
@@ -287,7 +370,7 @@ export async function getPerformanceById(id: string) {
     if (!p) return null
     return {
         ...p,
-        songs: (p.performanceSongs as any[]).map(ps => ({
+        songs: p.performanceSongs.map(ps => ({
             ...ps.song,
             status: ps.status,
             order: ps.order
@@ -295,7 +378,9 @@ export async function getPerformanceById(id: string) {
     }
 }
 
-export async function updatePerformanceStatus(id: string, status: 'scheduled' | 'live' | 'completed' | 'canceled') {
+export async function updatePerformanceStatus(id: string, status: PerformanceStatus) {
+    assertAllowed(await requirePerformanceOwner(id))
+
     await prisma.performance.update({
         where: { id },
         data: { status }
@@ -313,18 +398,26 @@ export async function getSongs(singerId: string) {
 }
 
 export async function addSong(data: { singerId: string, title: string, artist: string, youtubeUrl?: string }) {
+    assertAllowed(await requireOwnerWrite(data.singerId))
+
+    const title = cleanText(data.title, 200)
+    if (!title) throw new Error('TITLE_REQUIRED')
+
     await prisma.song.create({
         data: {
             singerId: data.singerId,
-            title: data.title,
-            artist: data.artist,
-            youtubeUrl: data.youtubeUrl,
+            title,
+            artist: cleanText(data.artist, 200) || 'Unknown',
+            youtubeUrl: cleanText(data.youtubeUrl, 500) || null,
         }
     })
     revalidatePath('/singer/dashboard')
 }
 
 export async function deleteSong(songId: string) {
+    const song = await prisma.song.findUnique({ where: { id: songId }, select: { singerId: true } })
+    assertAllowed(await requireOwnerWrite(song?.singerId))
+
     await prisma.song.delete({ where: { id: songId } })
     revalidatePath('/singer/dashboard')
 }
@@ -334,32 +427,41 @@ export async function updatePerformanceSetlist(data: {
     singerId: string,
     songIds: string[]
 }) {
+    const access = await requirePerformanceOwner(data.performanceId)
+    if (!access.allowed || !access.actorUserId) return denied(access.statusCode)
+
+    const actorUserId = access.actorUserId
     try {
         await prisma.$transaction(async (tx) => {
-            // 1. Get current statuses to preserve them
+            // Only the owner's own songs may be put on the setlist
+            const ownedSongs = await tx.song.findMany({
+                where: { id: { in: data.songIds }, singerId: actorUserId },
+                select: { id: true }
+            })
+            const ownedIds = new Set(ownedSongs.map(s => s.id))
+            const songIds = data.songIds.filter((id, index, all) => ownedIds.has(id) && all.indexOf(id) === index)
+
+            // Preserve the played/pending state of songs that stay on the list
             const existingMapping = await tx.performanceSong.findMany({
                 where: { performanceId: data.performanceId },
                 select: { songId: true, status: true }
             })
-            
             const statusMap: Record<string, string> = {}
             existingMapping.forEach(m => {
                 statusMap[m.songId] = m.status
             })
 
-            // 2. Clear existing songs
             await tx.performanceSong.deleteMany({
                 where: { performanceId: data.performanceId }
             })
 
-            // 3. Add new songs with order AND preserved status
-            if (data.songIds.length > 0) {
+            if (songIds.length > 0) {
                 await tx.performanceSong.createMany({
-                    data: data.songIds.map((songId, index) => ({
+                    data: songIds.map((songId, index) => ({
                         performanceId: data.performanceId,
-                        songId: songId,
+                        songId,
                         order: index,
-                        status: (statusMap[songId] || 'pending') as any
+                        status: statusMap[songId] || 'pending'
                     }))
                 })
             }
@@ -367,32 +469,35 @@ export async function updatePerformanceSetlist(data: {
         revalidatePath('/singer/dashboard')
         revalidatePath(`/live/${data.performanceId}`)
         revalidatePath('/singer/live')
-        return { success: true }
+        return { success: true as const }
     } catch (error) {
         console.error('Failed to update setlist:', error)
-        return { success: false, error }
+        return { success: false as const, error: 'UPDATE_FAILED' }
     }
 }
 
-export async function updateSongStatus(performanceId: string, songId: string, status: 'pending' | 'completed') {
+export async function updateSongStatus(performanceId: string, songId: string, status: SongStatus) {
+    const access = await requirePerformanceOwner(performanceId)
+    if (!access.allowed) return denied(access.statusCode)
+    if (status !== 'pending' && status !== 'completed') return { success: false as const, error: 'INVALID_STATUS' }
+
     try {
         await prisma.performanceSong.updateMany({
-            where: {
-                performanceId,
-                songId
-            },
-            data: { status } as any
+            where: { performanceId, songId },
+            data: { status }
         })
         revalidatePath(`/live/${performanceId}`)
         revalidatePath(`/singer/live`)
-        return { success: true }
+        return { success: true as const }
     } catch (error) {
         console.error('Update song status failed:', error)
-        return { success: false, error }
+        return { success: false as const, error: 'UPDATE_FAILED' }
     }
 }
 
 export async function updateSetlistOrder(performanceId: string, songIds: string[]) {
+    assertAllowed(await requirePerformanceOwner(performanceId))
+
     await prisma.$transaction(
         songIds.map((id, index) =>
             prisma.performanceSong.updateMany({
@@ -404,118 +509,31 @@ export async function updateSetlistOrder(performanceId: string, songIds: string[
     revalidatePath(`/live/${performanceId}`)
 }
 
-export async function addPerformance(data: {
-    singerId: string,
-    title: string,
-    locationText: string,
-    lat?: number,
-    lng?: number,
-    startTime: string,
-    endTime: string,
-    chatEnabled: boolean,
-    streamingEnabled?: boolean,
-    chatCost: number,
-    expectedAudience?: number,
-    songIds?: string[]
-}) {
-    try {
-        const newStart = new Date(data.startTime)
-        const newEnd = new Date(data.endTime)
-
-        const durationMs = newEnd.getTime() - newStart.getTime()
-        const durationHours = durationMs / (1000 * 60 * 60)
-        
-        if (durationHours < 1) {
-            return { success: false, error: 'MIN_DURATION_NOT_MET' }
-        }
-
-        const billableHours = Math.ceil(durationHours)
-        const totalCost = billableHours * 1000
-
-        return await prisma.$transaction(async (tx) => {
-            const profile = await tx.profile.findUnique({ where: { id: data.singerId } })
-            if (!profile || profile.points < totalCost) {
-                throw new Error('INSUFFICIENT_POINTS')
-            }
-
-            const existingPerformances = await tx.performance.findMany({
-                where: {
-                    singerId: data.singerId,
-                    status: { in: ['scheduled', 'live'] }
-                }
-            })
-
-            const overlapping = existingPerformances.find(p => {
-                const start = new Date(p.startTime)
-                const end = new Date(p.endTime!)
-                return (newStart < end) && (newEnd > start)
-            })
-
-            if (overlapping) throw new Error('DUPLICATE_SCHEDULE')
-
-            await tx.profile.update({
-                where: { id: data.singerId },
-                data: { points: { decrement: totalCost } }
-            })
-
-            await tx.pointTransaction.create({
-                data: {
-                    profileId: data.singerId,
-                    amount: -totalCost,
-                    type: 'PERFORMANCE_REGISTER',
-                    description: `Registration Fee: ${data.title} (${durationHours.toFixed(1)}h)`
-                }
-            })
-
-            const result = await tx.performance.create({
-                data: {
-                    singerId: data.singerId,
-                    title: data.title,
-                    locationText: data.locationText,
-                    locationLat: data.lat || 37.5665,
-                    locationLng: data.lng || 126.9780,
-                    startTime: newStart,
-                    endTime: newEnd,
-                    chatEnabled: data.chatEnabled,
-                    streamingEnabled: data.streamingEnabled || false,
-                    chatCostPerHour: 0,
-                    expectedAudience: data.expectedAudience || 0,
-                    chatCapacity: data.expectedAudience || 50,
-                    status: 'scheduled',
-                    performanceSongs: {
-                        create: data.songIds?.map((id, index) => ({
-                            songId: id,
-                            order: index
-                        })) || []
-                    }
-                }
-            })
-
-            return { success: true, id: result.id }
-        })
-    } catch (error: any) {
-        console.error('Failed to add performance:', error)
-        return { success: false, error: error.message || 'UNKNOWN_ERROR' }
-    }
-}
+// Creating a performance (and charging its registration fee) lives in
+// POST /api/performances — there is deliberately no duplicate server action.
 
 export async function deletePerformance(id: string) {
+    assertAllowed(await requirePerformanceOwner(id))
+
     await prisma.performance.delete({ where: { id } })
     revalidatePath('/singer/dashboard')
 }
 
 export async function togglePerformanceChat(performanceId: string, enabled: boolean) {
+    const access = await requirePerformanceOwner(performanceId)
+    if (!access.allowed) return denied(access.statusCode)
+
     try {
         await prisma.performance.update({
             where: { id: performanceId },
-            data: { chatEnabled: enabled }
+            data: { chatEnabled: Boolean(enabled) }
         })
         revalidatePath(`/live/${performanceId}`)
         revalidatePath('/singer/live')
-        return { success: true }
+        return { success: true as const }
     } catch (error) {
         console.error('Failed to toggle chat:', error)
-        return { success: false, error }
+        return { success: false as const, error: 'UPDATE_FAILED' }
     }
 }
 
@@ -531,16 +549,28 @@ export async function updatePerformance(data: {
     chatEnabled?: boolean,
     streamingEnabled?: boolean
 }) {
+    const access = await requirePerformanceOwner(data.id)
+    if (!access.allowed) return denied(access.statusCode)
+
     try {
-        const updateData: any = {}
-        if (data.title) updateData.title = data.title
-        if (data.locationText) updateData.locationText = data.locationText
-        if (data.lat) updateData.locationLat = data.lat
-        if (data.lng) updateData.locationLng = data.lng
+        const updateData: {
+            title?: string
+            locationText?: string
+            locationLat?: number
+            locationLng?: number
+            startTime?: Date
+            endTime?: Date
+            chatEnabled?: boolean
+            streamingEnabled?: boolean
+        } = {}
+        if (data.title) updateData.title = cleanText(data.title, 200)
+        if (data.locationText) updateData.locationText = cleanText(data.locationText, 300)
+        if (typeof data.lat === 'number') updateData.locationLat = data.lat
+        if (typeof data.lng === 'number') updateData.locationLng = data.lng
         if (data.startTime) updateData.startTime = new Date(data.startTime)
         if (data.endTime) updateData.endTime = new Date(data.endTime)
-        if (data.chatEnabled !== undefined) updateData.chatEnabled = data.chatEnabled
-        if (data.streamingEnabled !== undefined) updateData.streamingEnabled = data.streamingEnabled
+        if (data.chatEnabled !== undefined) updateData.chatEnabled = Boolean(data.chatEnabled)
+        if (data.streamingEnabled !== undefined) updateData.streamingEnabled = Boolean(data.streamingEnabled)
 
         await prisma.performance.update({
             where: { id: data.id },
@@ -548,12 +578,14 @@ export async function updatePerformance(data: {
         })
         revalidatePath('/singer/dashboard')
         revalidatePath(`/live/${data.id}`)
-        return { success: true }
+        return { success: true as const }
     } catch (error) {
-        return { success: false, error }
+        console.error('Failed to update performance:', error)
+        return { success: false as const, error: 'UPDATE_FAILED' }
     }
 }
 
+// --- Song requests ---
 export async function getPerformanceRequests(performanceId: string) {
     return await prisma.songRequest.findMany({
         where: { performanceId },
@@ -561,19 +593,47 @@ export async function getPerformanceRequests(performanceId: string) {
     })
 }
 
-export async function createSongRequest(data: { performanceId: string, title: string, artist?: string, requesterName: string }) {
+/** Audience song request: open to guests by design, all fields length-limited. */
+export async function createSongRequest(data: { performanceId: string, title: string, artist?: string, requesterName?: string }) {
+    const title = cleanText(data.title, 200)
+    if (!title) throw new Error('TITLE_REQUIRED')
+
+    const performanceId = cleanText(data.performanceId, 100)
+    const performance = await prisma.performance.findUnique({
+        where: { id: performanceId },
+        select: { id: true, status: true }
+    })
+    if (!performance) throw new Error('PERFORMANCE_NOT_FOUND')
+    if (performance.status === 'completed' || performance.status === 'canceled') throw new Error('PERFORMANCE_ENDED')
+
+    // A signed-in requester is named from their own profile, never from the request
+    const actorUserId = await getActorUserId()
+    let requesterName = ''
+    if (actorUserId) {
+        const profile = await prisma.profile.findUnique({ where: { id: actorUserId }, select: { nickname: true } })
+        requesterName = profile?.nickname || ''
+    } else {
+        requesterName = cleanText(data.requesterName, 40)
+    }
+
     return await prisma.songRequest.create({
         data: {
-            performanceId: data.performanceId,
-            title: data.title,
-            artist: data.artist || '',
-            requesterName: data.requesterName,
+            performanceId,
+            title,
+            artist: cleanText(data.artist, 200),
+            requesterName: requesterName || 'Anonymous',
             status: 'pending'
         }
     })
 }
 
-export async function acceptSongRequest(id: string, singerId: string) {
+export async function acceptSongRequest(id: string, _singerId?: string) {
+    const existing = await prisma.songRequest.findUnique({ where: { id }, select: { performanceId: true } })
+    if (!existing) throw new Error('NOT_FOUND')
+    const access = await requirePerformanceOwner(existing.performanceId)
+    assertAllowed(access)
+    const singerId = access.actorUserId
+
     return await prisma.$transaction(async (tx) => {
         const request = await tx.songRequest.update({
             where: { id },
@@ -608,19 +668,25 @@ export async function acceptSongRequest(id: string, singerId: string) {
 }
 
 export async function rejectSongRequest(id: string) {
+    const existing = await prisma.songRequest.findUnique({ where: { id }, select: { performanceId: true } })
+    if (!existing) throw new Error('NOT_FOUND')
+    assertAllowed(await requirePerformanceOwner(existing.performanceId))
+
     return await prisma.songRequest.update({
         where: { id },
         data: { status: 'rejected' }
     })
 }
 
+// --- Booking requests ---
+/** Booking requests contain the requester's contact details: owner only. */
 export async function getBookingRequests(singerId: string) {
+    const access = await requireOwnerWrite(singerId)
+    if (!access.allowed) return []
+
     return await prisma.bookingRequest.findMany({
         where: { singerId },
-        orderBy: { createdAt: 'desc' },
-        include: {
-            singer: { include: { profile: true } }
-        }
+        orderBy: { createdAt: 'desc' }
     })
 }
 
@@ -634,92 +700,87 @@ export async function createBookingRequest(data: {
     budget?: string,
     message?: string
 }) {
-    return await prisma.bookingRequest.create({
+    // Open to guests by design; every field is length-limited.
+    const requesterName = cleanText(data.name, 80)
+    const contactInfo = cleanText(data.contact, 200)
+    const eventType = cleanText(data.eventType, 80)
+    if (!requesterName || !contactInfo || !eventType) throw new Error('MISSING_FIELDS')
+
+    const singerId = cleanText(data.singerId, 100)
+    const singer = await prisma.singer.findUnique({ where: { id: singerId }, select: { id: true } })
+    if (!singer) throw new Error('SINGER_NOT_FOUND')
+
+    const eventDate = data.eventDate ? new Date(data.eventDate) : null
+    if (eventDate && Number.isNaN(eventDate.getTime())) throw new Error('INVALID_EVENT_DATE')
+
+    await prisma.bookingRequest.create({
         data: {
-            singerId: data.singerId,
-            requesterName: data.name,
-            contactInfo: data.contact,
-            eventType: data.eventType,
-            eventDate: data.eventDate ? new Date(data.eventDate) : null,
-            location: data.location,
-            budget: data.budget,
-            message: data.message,
+            singerId,
+            requesterName,
+            contactInfo,
+            eventType,
+            eventDate,
+            location: cleanText(data.location, 300) || null,
+            budget: cleanText(data.budget, 100) || null,
+            message: cleanText(data.message, 2000) || null,
             status: 'pending'
         }
     })
+    // The stored contact details are never echoed back to an anonymous caller
+    return { success: true as const }
 }
 
+// --- Teams ---
 export async function updateTeamId(singerId: string, teamId: string | null) {
-  try {
-    await prisma.singer.update({
-      where: { id: singerId },
-      data: { teamId }
-    })
-    revalidatePath(`/singer/${singerId}`)
-    revalidatePath('/singer/dashboard')
-    return { success: true }
-  } catch (error) {
-    return { success: false, error }
-  }
+    const access = await requireOwnerWrite(singerId)
+    if (!access.allowed) return denied(access.statusCode)
+
+    try {
+        await prisma.singer.update({
+            where: { id: singerId },
+            data: { teamId: teamId ? cleanText(teamId, 60) || null : null }
+        })
+        revalidatePath(`/singer/${singerId}`)
+        revalidatePath('/singer/dashboard')
+        return { success: true as const }
+    } catch (error) {
+        console.error('Update team failed:', error)
+        return { success: false as const, error: 'UPDATE_FAILED' }
+    }
 }
 
 export async function getTeamMembers(teamId: string) {
-  return await prisma.singer.findMany({
-    where: { teamId },
-    orderBy: { createdAt: 'asc' }
-  })
+    return await prisma.singer.findMany({
+        where: { teamId },
+        orderBy: { createdAt: 'asc' }
+    })
 }
 
-// Withdraw user - delete all user data
+// --- Account ---
+/** Deletes the caller's own account data. All-or-nothing. */
 export async function withdrawUser(userId: string) {
-  try {
-    // Delete in order to respect foreign key constraints
-    // 1. Delete performance songs
-    await prisma.performanceSong.deleteMany({
-      where: { performance: { singerId: userId } }
-    })
-    
-    // 2. Delete performances
-    await prisma.performance.deleteMany({
-      where: { singerId: userId }
-    })
-    
-    // 3. Delete songs
-    await prisma.song.deleteMany({
-      where: { singerId: userId }
-    })
-    
-    // 4. Delete booking requests
-    await prisma.bookingRequest.deleteMany({
-      where: { singerId: userId }
-    })
-    
-    // 5. Delete follows
-    await prisma.follow.deleteMany({
-      where: { OR: [{ singerId: userId }, { fanId: userId }] }
-    })
-    
-    // 6. Delete point transactions
-    await prisma.pointTransaction.deleteMany({
-      where: { profileId: userId }
-    })
-    
-    // 7. Delete singer profile
-    await prisma.singer.deleteMany({
-      where: { id: userId }
-    })
-    
-    // 8. Delete profile
-    await prisma.profile.deleteMany({
-      where: { id: userId }
-    })
-    
-    revalidatePath('/')
-    revalidatePath('/singer/dashboard')
-    
-    return { success: true }
-  } catch (error) {
-    console.error('Withdrawal error:', error)
-    return { success: false, error }
-  }
+    const access = await requireOwnerWrite(userId)
+    if (!access.allowed) return denied(access.statusCode)
+
+    try {
+        await prisma.$transaction(async (tx) => {
+            // Children first, to respect foreign keys without cascade
+            await tx.performanceSong.deleteMany({ where: { performance: { singerId: userId } } })
+            await tx.performance.deleteMany({ where: { singerId: userId } })
+            await tx.song.deleteMany({ where: { singerId: userId } })
+            await tx.bookingRequest.deleteMany({ where: { singerId: userId } })
+            await tx.follow.deleteMany({ where: { OR: [{ singerId: userId }, { fanId: userId }] } })
+            await tx.pointTransaction.deleteMany({ where: { profileId: userId } })
+            await tx.singer.deleteMany({ where: { id: userId } })
+            await tx.profile.deleteMany({ where: { id: userId } })
+        })
+
+        revalidatePath('/')
+        revalidatePath('/singer/dashboard')
+
+        return { success: true as const }
+    } catch (error) {
+        console.error('Withdrawal error:', error)
+        return { success: false as const, error: 'WITHDRAW_FAILED' }
+    }
 }

@@ -5,10 +5,11 @@ import { X } from 'lucide-react'
 import PerformanceForm from './PerformanceForm'
 import styles from '@/styles/singer/PerformanceForm.module.css'
 import { useLanguage } from '@/contexts/LanguageContext'
+import type { SingerSong } from '@/hooks/useSingerResources'
 
 interface AddPerformanceModalProps {
     singerId: string
-    allSongs: any[]
+    allSongs: SingerSong[]
     availablePoints: number
     onClose: () => void
     onSuccess: () => void

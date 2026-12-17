@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - main # Trigger on push to main
+    paths-ignore:
+      - 'realtime-server/**'
+      - 'docs/**'
+      - '**.md'
 
 env:
   PROJECT_ID: busking-488803 # Use actual GCP Project ID
@@ -12,8 +16,17 @@ env:
   GAR_LOCATION: us-central1 # Artifact Registry region
   REPOSITORY: busking-images # Artifact Registry repository name
 
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
 jobs:
+  # Nothing is deployed unless typecheck, lint and the contract tests pass
+  verify:
+    uses: ./.github/workflows/ci.yml
+
   deploy:
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: 'read'
@@ -46,12 +59,23 @@ jobs:
             --build-arg NEXT_PUBLIC_REALTIME_SERVER_URL=${{ secrets.NEXT_PUBLIC_REALTIME_SERVER_URL }} \
             --build-arg NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }} \
             --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }} \
+            --build-arg NEXT_PUBLIC_APP_URL=${{ vars.APP_URL || 'https://minimic.minibig.pw' }} \
             -t ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.SERVICE_NAME }}:${{ github.sha }} .
           
       # Push the image to Google Artifact Registry
       - name: Push Docker Image
         run: |-
           docker push ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.SERVICE_NAME }}:${{ github.sha }}
+
+      # Apply pending database migrations before the new revision goes live.
+      # Opt-in: set the repository variable RUN_MIGRATIONS=true once the production
+      # database has been baselined (see docs/deployment.md).
+      - name: Apply database migrations
+        if: vars.RUN_MIGRATIONS == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+        run: npx --yes prisma@5.22.0 migrate deploy
 
       # Deploy to Google Cloud Run
       - name: Deploy to Cloud Run
@@ -65,6 +89,9 @@ jobs:
             NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
             CLERK_SECRET_KEY=${{ secrets.CLERK_SECRET_KEY }}
             DATABASE_URL=${{ secrets.DATABASE_URL }}
+            DIRECT_URL=${{ secrets.DIRECT_URL }}
+            REALTIME_CONTROL_TOKEN_SECRET=${{ secrets.REALTIME_CONTROL_TOKEN_SECRET }}
+            ADMIN_EMAILS=${{ secrets.ADMIN_EMAILS }}
             NEXT_PUBLIC_REALTIME_SERVER_URL=${{ secrets.NEXT_PUBLIC_REALTIME_SERVER_URL }}
             REDIS_URL=${{ secrets.REDIS_URL }}
             NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
@@ -72,7 +99,7 @@ jobs:
             KAKAO_PAY_SECRET_KEY=${{ secrets.KAKAO_PAY_SECRET_KEY }}
             KAKAO_PAY_ADMIN_KEY=${{ secrets.KAKAO_PAY_ADMIN_KEY }}
             KAKAO_PAY_CID=${{ secrets.KAKAO_PAY_CID }}
-            NEXT_PUBLIC_APP_URL=${{ secrets.NEXT_PUBLIC_APP_URL }}
+            NEXT_PUBLIC_APP_URL=${{ vars.APP_URL || 'https://minimic.minibig.pw' }}
           flags: '--allow-unauthenticated --port=3000'
 
       - name: Verify Deployment

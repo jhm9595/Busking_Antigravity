@@ -20,6 +20,7 @@
   --color-success-bg: #ecfdf5;
   --color-warning: #f59e0b;
   --color-error: #ef4444;
+  --color-error-bg: #fee2e2;
   /* Surface colors for nested components */
   --color-surface: #fafafa;
   --color-surface-elevated: #ffffff;
@@ -67,6 +68,7 @@
   --color-success-bg: #052e16;
   --color-warning: #f59e0b;
   --color-error: #ef4444;
+  --color-error-bg: #450a0a;
   /* Surface colors for dark theme */
   --color-surface: #171717;
   --color-surface-elevated: #262626;

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useCallback, useState } from 'react'
+import { useEffect, useRef, useCallback, useState, useSyncExternalStore } from 'react'
 
 interface UsePollingOptions {
     interval?: number
@@ -14,13 +14,37 @@ interface UsePollingReturn {
     isPolling: boolean
 }
 
+// The interval timer is an external system; this tiny store lets it report
+// whether it is running so React can read it with useSyncExternalStore.
+function createPollingFlag() {
+    let running = false
+    const listeners = new Set<() => void>()
+    return {
+        get: () => running,
+        set: (next: boolean) => {
+            if (running === next) return
+            running = next
+            listeners.forEach((listener) => listener())
+        },
+        subscribe: (listener: () => void) => {
+            listeners.add(listener)
+            return () => {
+                listeners.delete(listener)
+            }
+        },
+    }
+}
+
+const getServerPollingFlag = () => false
+
 export function usePolling(
     callback: () => void | Promise<void>,
     options: UsePollingOptions = {}
 ): UsePollingReturn {
     const { interval = 5000, enabled = true, immediate = false } = options
 
-    const [isPolling, setIsPolling] = useState(false)
+    const [pollingFlag] = useState(createPollingFlag)
+    const isPolling = useSyncExternalStore(pollingFlag.subscribe, pollingFlag.get, getServerPollingFlag)
     const intervalRef = useRef<NodeJS.Timeout | null>(null)
     const callbackRef = useRef(callback)
     const isRunningRef = useRef(false)
@@ -35,15 +59,15 @@ export function usePolling(
             clearInterval(intervalRef.current)
             intervalRef.current = null
         }
-        setIsPolling(false)
+        pollingFlag.set(false)
         isRunningRef.current = false
-    }, [])
+    }, [pollingFlag])
 
     const start = useCallback(() => {
         if (isRunningRef.current) return
 
         isRunningRef.current = true
-        setIsPolling(true)
+        pollingFlag.set(true)
 
         // Immediate first call
         callbackRef.current()
@@ -51,7 +75,7 @@ export function usePolling(
         intervalRef.current = setInterval(() => {
             callbackRef.current()
         }, interval)
-    }, [interval])
+    }, [interval, pollingFlag])
 
     // Start/stop based on enabled
     useEffect(() => {
@@ -92,11 +116,19 @@ export function usePollingWithRefresh(
 
     const polling = usePolling(wrappedCallback, pollingOptions)
 
+    // Count a forced refresh when the key changes (state adjusted during render)
+    const [seenRefreshKey, setSeenRefreshKey] = useState<number | undefined>(undefined)
+    if (refreshKey !== seenRefreshKey) {
+        setSeenRefreshKey(refreshKey)
+        if (refreshKey !== undefined && refreshKey > 0) {
+            setRefreshCount((prev) => prev + 1)
+        }
+    }
+
     // Force refresh when key changes
     useEffect(() => {
         if (refreshKey !== undefined && refreshKey > 0) {
             callback()
-            setRefreshCount((prev) => prev + 1)
         }
     }, [refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -4,15 +4,99 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getDemoData } from '@/lib/demo-mode'
 import { getSinger } from '@/services/singer'
+import type { Song } from '@prisma/client'
 import { QRCodeSVG } from '@/lib/qrcode'
 import { Users, Music, MapPin, QrCode, Star, Calendar } from 'lucide-react'
 import { useLanguage } from '@/contexts/LanguageContext'
 
+// getSinger() does not load the repertoire, so `songs` is normally absent
+type DemoSinger = NonNullable<Awaited<ReturnType<typeof getSinger>>> & { songs?: Song[] }
+
 export default function DemoSingerPage() {
   const router = useRouter()
-  const [singer, setSinger] = useState<any>(null)
+  const [singer, setSinger] = useState<DemoSinger | null>(null)
   const [loading, setLoading] = useState(true)
   const { t } = useLanguage()
+  const [logoData, setLogoData] = useState<{ url: string; aspect: number } | null>(null)
+
+  useEffect(() => {
+    if (!singer?.stageName || typeof window === 'undefined') return
+    const canvas = document.createElement('canvas')
+    const displayId = singer.stageName
+    const displayIdWithAt = displayId.startsWith('@') ? displayId : `@${displayId}`
+    
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    
+    ctx.font = 'bold 24px Inter, system-ui, sans-serif'
+    const textMetrics = ctx.measureText(displayIdWithAt)
+    const paddingX = 18
+    const paddingY = 10
+    const textWidth = Math.ceil(textMetrics.width)
+    const textHeight = 20
+    
+    canvas.width = textWidth + paddingX * 2
+    canvas.height = textHeight + paddingY * 2
+    
+    const ctx2 = canvas.getContext('2d')
+    if (!ctx2) return
+    
+    // Draw premium background pill
+    const gradient = ctx2.createLinearGradient(0, 0, canvas.width, 0)
+    gradient.addColorStop(0, '#6366f1') // Indigo-500
+    gradient.addColorStop(1, '#a855f7') // Purple-500
+    
+    ctx2.fillStyle = gradient
+    ctx2.beginPath()
+    if (typeof ctx2.roundRect === 'function') {
+      ctx2.roundRect(0, 0, canvas.width, canvas.height, canvas.height / 2)
+    } else {
+      const radius = canvas.height / 2
+      ctx2.moveTo(radius, 0)
+      ctx2.lineTo(canvas.width - radius, 0)
+      ctx2.quadraticCurveTo(canvas.width, 0, canvas.width, radius)
+      ctx2.lineTo(canvas.width, canvas.height - radius)
+      ctx2.quadraticCurveTo(canvas.width, canvas.height, canvas.width - radius, canvas.height)
+      ctx2.lineTo(radius, canvas.height)
+      ctx2.quadraticCurveTo(0, canvas.height, 0, canvas.height - radius)
+      ctx2.lineTo(0, radius)
+      ctx2.quadraticCurveTo(0, 0, radius, 0)
+    }
+    ctx2.fill()
+    
+    // White border
+    ctx2.strokeStyle = '#ffffff'
+    ctx2.lineWidth = 3
+    ctx2.stroke()
+    
+    // Text
+    ctx2.fillStyle = '#ffffff'
+    ctx2.font = 'bold 20px Inter, system-ui, sans-serif'
+    ctx2.textAlign = 'center'
+    ctx2.textBaseline = 'middle'
+    ctx2.fillText(displayIdWithAt, canvas.width / 2, canvas.height / 2)
+    
+    setLogoData({
+      url: canvas.toDataURL(),
+      aspect: canvas.width / canvas.height
+    })
+  }, [singer?.stageName])
+
+  const getLogoSettings = (qrSize: number) => {
+    if (!logoData) return undefined
+    const height = qrSize * 0.16
+    let width = height * logoData.aspect
+    const maxWidth = qrSize * 0.42
+    if (width > maxWidth) {
+      width = maxWidth
+    }
+    return {
+      src: logoData.url,
+      height: height,
+      width: width,
+      excavate: true,
+    }
+  }
 
   useEffect(() => {
     async function loadDemo() {
@@ -107,7 +191,12 @@ export default function DemoSingerPage() {
             {/* QR Code */}
             <div className="text-center">
               <div className="inline-block rounded-2xl border border-white/8 bg-white p-4">
-                <QRCodeSVG value={qrValue} size={128} />
+                <QRCodeSVG
+                  value={qrValue}
+                  size={128}
+                  level="H"
+                  imageSettings={getLogoSettings(128)}
+                />
               </div>
               <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.16em] text-white/45">@{singer.stageName}</p>
             </div>
@@ -118,7 +207,7 @@ export default function DemoSingerPage() {
         <section className="mb-8">
           <h2 className="mb-4 text-2xl font-black">Performances</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {performances.map((perf: any) => (
+            {performances.map((perf) => (
               <div 
                 key={perf.id}
                 onClick={() => router.push(`/demo/live/${perf.id}`)}
@@ -151,7 +240,7 @@ export default function DemoSingerPage() {
         <section>
           <h2 className="mb-4 text-2xl font-black">Repertoire</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {songs.slice(0, 6).map((song: any) => (
+            {songs.slice(0, 6).map((song) => (
               <div key={song.id} className="rounded-2xl border border-white/8 bg-white/[0.04] p-4">
                 <div className="font-black">{song.title}</div>
                 <div className="mt-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white/38">{song.artist}</div>

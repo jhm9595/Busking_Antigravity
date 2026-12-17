@@ -125,3 +125,19 @@ docker-compose up -d   # postgres + redis
 - [ ] AdSense crawlability (robots.txt, sitemap.xml) not yet implemented
 - [ ] Public legal pages (/about, /privacy, /terms, /contact) missing
 - [ ] Public guide articles (20+) not yet created
+
+## Security model (trust boundaries)
+
+Identity always comes from the server-side Clerk session. No endpoint trusts a user id, role, price or point amount sent by the client.
+
+| Area | Rule | Where |
+|---|---|---|
+| Server actions | Every exported function in `src/services/singer.ts` is a public endpoint and calls `requireAuthenticatedWrite()` / `requireOwnerWrite()` first | `src/lib/access.ts` |
+| API routes | Public **reads** only (`/api/performances`, `/api/songs`, `/api/singers`); every write handler authenticates and checks ownership itself | `src/app/api/**` |
+| Route protection | Everything not on the public list requires a session; `/admin` additionally requires an administrator (404 otherwise) | `src/middleware.ts`, `src/lib/admin.ts` |
+| Points | Credited only by verified flows (payment approval, ad reward, sponsorship). Debits check the balance and decrement in one statement | `src/lib/points.ts` |
+| Payments | The client sends a package id; price and points are fixed in a `payment_orders` row and re-checked against the provider's response on approval. Orders are claimed atomically, so an approval cannot be replayed | `src/app/api/payment/kakao/*`, `src/lib/point-packages.ts` |
+| Realtime | A socket is an owner only if it presented a control token signed by the web app (`createRealtimeOwnerControlToken`). Message author, role and timestamp are set by the server. Donations are announced only with a signed, single-use donation token | `src/lib/realtime-*.js`, `realtime-server/server.js` |
+| Redirects | Return URLs are reduced to same-origin paths | `src/lib/app-url.ts` |
+
+Contract tests for these rules: `npm test` (static) and `test-suite/realtime/integration.test.cjs` (needs a running realtime server + Redis; runs in CI).

@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server'
+import { auth } from '@clerk/nextjs/server'
 import { prisma } from '@/lib/prisma'
+import { resolveWriteAccess } from '@/lib/access'
 
+// GET: public follower count; `isFollowed` reflects the signed-in user only.
 export async function GET(
-    request: Request,
+    _request: Request,
     { params }: { params: Promise<{ id: string }> }
 ) {
     const { id } = await params
-    const { searchParams } = new URL(request.url)
-    const fanId = searchParams.get('fanId')
 
     try {
         const singer = await prisma.singer.findUnique({
@@ -19,98 +20,61 @@ export async function GET(
             return NextResponse.json({ error: 'Singer not found' }, { status: 404 })
         }
 
+        const authState = await auth()
         let isFollowed = false
-        if (fanId) {
+        if (authState.userId) {
             const follow = await prisma.follow.findUnique({
-                where: {
-                    singerId_fanId: {
-                        singerId: id,
-                        fanId
-                    }
-                }
+                where: { singerId_fanId: { singerId: id, fanId: authState.userId } },
+                select: { id: true }
             })
             isFollowed = !!follow
         }
 
-        return NextResponse.json({
-            fanCount: singer.fanCount,
-            isFollowed
-        })
+        return NextResponse.json({ fanCount: singer.fanCount, isFollowed })
     } catch (error) {
+        console.error('Follow status error:', error)
         return NextResponse.json({ error: 'Failed to fetch follow status' }, { status: 500 })
     }
 }
 
+// POST: toggle follow for the signed-in user. The fan id is never read from the request.
 export async function POST(
-    request: Request,
+    _request: Request,
     { params }: { params: Promise<{ id: string }> }
 ) {
     const { id } = await params
     try {
-        const body = await request.json()
-        const { fanId } = body
+        const authState = await auth()
+        const access = resolveWriteAccess(authState.userId)
+        if (!access.allowed || !access.actorUserId) {
+            return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: access.statusCode })
+        }
+        const fanId = access.actorUserId
 
-        if (!fanId) {
-            return NextResponse.json({ error: 'Fan ID required' }, { status: 400 })
+        if (fanId === id) {
+            return NextResponse.json({ error: 'CANNOT_FOLLOW_SELF' }, { status: 400 })
         }
 
-        // Check if already following
-        const existingFollow = await prisma.follow.findUnique({
-            where: {
-                singerId_fanId: {
-                    singerId: id,
-                    fanId
-                }
+        const singer = await prisma.singer.findUnique({ where: { id }, select: { id: true } })
+        if (!singer) {
+            return NextResponse.json({ error: 'Singer not found' }, { status: 404 })
+        }
+
+        // fanCount is recomputed from the follows table inside the transaction,
+        // so it cannot drift even under concurrent toggles.
+        const result = await prisma.$transaction(async (tx) => {
+            const removed = await tx.follow.deleteMany({ where: { singerId: id, fanId } })
+            let isFollowed = false
+            if (removed.count === 0) {
+                await tx.follow.create({ data: { singerId: id, fanId } })
+                isFollowed = true
             }
+            const fanCount = await tx.follow.count({ where: { singerId: id } })
+            await tx.singer.update({ where: { id }, data: { fanCount } })
+            return { isFollowed, fanCount }
         })
 
-        let isFollowed = false
-        if (existingFollow) {
-            // Unfollow
-            await prisma.$transaction([
-                prisma.follow.delete({
-                    where: {
-                        singerId_fanId: {
-                            singerId: id,
-                            fanId
-                        }
-                    }
-                }),
-                prisma.singer.update({
-                    where: { id },
-                    data: { fanCount: { decrement: 1 } }
-                })
-            ])
-            isFollowed = false
-        } else {
-            // Follow
-            await prisma.$transaction([
-                prisma.follow.create({
-                    data: {
-                        singerId: id,
-                        fanId
-                    }
-                }),
-                prisma.singer.update({
-                    where: { id },
-                    data: { fanCount: { increment: 1 } }
-                })
-            ])
-            isFollowed = true
-        }
-
-        // Return new count
-        const updatedSinger = await prisma.singer.findUnique({
-            where: { id },
-            select: { fanCount: true }
-        })
-
-        return NextResponse.json({
-            success: true,
-            isFollowed,
-            fanCount: updatedSinger?.fanCount || 0
-        })
-
+        return NextResponse.json({ success: true, ...result })
     } catch (error) {
         console.error('Follow error:', error)
         return NextResponse.json({ error: 'Failed' }, { status: 500 })

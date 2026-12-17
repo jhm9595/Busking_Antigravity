@@ -3,9 +3,10 @@
 import React from 'react'
 import SongItem from './SongItem'
 import { useLanguage } from '@/contexts/LanguageContext'
+import type { SingerSong } from '@/hooks/useSingerResources'
 
 interface SongListProps {
-    songs: any[]
+    songs: SingerSong[]
     loading: boolean
     onDeleteSong: (id: string) => void
 }

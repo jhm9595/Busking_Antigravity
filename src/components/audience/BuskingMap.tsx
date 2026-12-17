@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState, useRef } from 'react'
+import React, { useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { MapContainer, TileLayer, Marker, Popup, useMap, Circle } from 'react-leaflet'
 import L from 'leaflet'
@@ -38,6 +38,9 @@ const userIcon = L.divIcon({
     iconAnchor: [16, 16],
 })
 
+// Nothing to subscribe to: the value only differs between server and client
+const subscribeNoop = () => () => { }
+
 interface Performance {
     id: string
     title: string
@@ -71,7 +74,8 @@ const MapController = ({ center, zoom }: { center: [number, number] | null, zoom
 export default function BuskingMap({ performances, isLoggedIn, filterMode: externalFilterMode, onFilterModeChange }: MapProps) {
     const router = useRouter()
     const { t } = useLanguage()
-    const [isMounted, setIsMounted] = useState(false)
+    // false on the server and during hydration, true once running in the browser
+    const isMounted = useSyncExternalStore(subscribeNoop, () => true, () => false)
     const [userLocation, setUserLocation] = useState<[number, number] | null>(null)
     const [mapCenter, setMapCenter] = useState<[number, number]>([37.5665, 126.9780]) // Default: Seoul
     const [zoom, setZoom] = useState(13)
@@ -89,10 +93,6 @@ export default function BuskingMap({ performances, isLoggedIn, filterMode: exter
     }
     
     const [showFollowedOnly, setShowFollowedOnly] = useState(false)
-
-    useEffect(() => {
-        setIsMounted(true)
-    }, [])
 
     const handleLocateMe = () => {
         if (!navigator.geolocation) {

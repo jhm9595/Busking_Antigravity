@@ -31,10 +31,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files: only the example is committed
 .env*
 !.env.example
-!.env.local
 
 # vercel
 .vercel
@@ -46,3 +45,18 @@ next-env.d.ts
 /src/generated/prisma
 dev.db
 *.log
+
+# test + tooling output
+/test-results/
+/playwright-report/
+/test-suite/results/
+/tmp/
+/output/
+
+# agent / tool working state
+/.sisyphus/boulder.json
+/.sisyphus/ralph-loop.local.md
+/.sisyphus/evidence/
+
+# Windows reserved-name artifacts
+/nul

@@ -1,5 +1,12 @@
 export const en = {
     common: {
+        not_found_title: 'Page not found',
+        not_found_desc: 'The page you are looking for does not exist or has been moved.',
+        go_home: 'Go to home',
+        error_title: 'Something went wrong',
+        error_desc: 'An unexpected error occurred. Please try again.',
+        retry: 'Try again',
+        points_cost: '({points}P will be used)',
         loading: 'Loading...',
         error: 'An error occurred',
         unknown_error: 'Unknown error occurred',
@@ -87,6 +94,7 @@ export const en = {
             edit: 'Edit Info',
         },
         form: {
+            streaming_new: 'NEW',
             title: 'Title',
             title_placeholder: 'Enter performance title',
             description: 'Description',
@@ -167,6 +175,19 @@ export const en = {
         request_failed: 'Failed to send song request.',
     },
     dashboard: {
+        team: {
+            title: 'My Team',
+            leave: 'Leave team',
+            empty: 'No other members in this team yet.',
+            join_title: 'Join a team',
+            join_desc: 'Enter a team ID to group your profile with other singers.',
+            team_id_placeholder: 'Team ID',
+            join_btn: 'Join',
+        },
+        sync_error: 'Sync error: {message}',
+        fetch_performances_failed: 'Failed to load your performances.',
+        no_scheduled_performance: 'You have no scheduled performance. Please schedule one first.',
+        start_failed: 'Failed to start the performance. Please try again.',
         title: 'Singer Dashboard',
         welcome: 'Welcome back, {name}!',
         subtitle: 'Are you ready to light up the stage tonight?',
@@ -218,6 +239,26 @@ export const en = {
         withdraw_title: 'Withdraw Account',
         withdraw_message: 'Are you sure you want to withdraw? All data will be permanently deleted.',
         withdraw_btn: 'Withdraw Now',
+        edit: {
+            btn: 'Edit Layout',
+            panel_title: 'Dashboard Edit Mode',
+            panel_desc: 'You can adjust widget size (1/2, 1/1), change visibility order, or restore hidden widgets.',
+            reset: 'Reset Layout',
+            cancel: 'Cancel',
+            save: 'Save Layout',
+            hidden_widgets: 'Hidden Widgets List',
+            no_hidden_widgets: 'No hidden widgets.',
+            size_half: '1/2 Size',
+            size_full: '1/1 Size',
+        },
+        widgets: {
+            performance: 'Performance Management',
+            booking: 'Booking Requests',
+            followers: 'My Followers',
+            qr: 'Profile QR Code',
+            team: 'My Team',
+            songs: 'Song Library',
+        },
     },
     live: {
         header: {
@@ -383,6 +424,7 @@ export const en = {
         }
     },
     chat: {
+        opened_system: 'Chat is now open!',
         title: 'Live Chat',
         placeholder: 'Enter a message...',
         send: 'Send',
@@ -549,6 +591,24 @@ export const en = {
         live_now: 'Live Now',
         you_are_here: 'You are Here',
         enable_location_help: 'Click {icon} to enable filtering',
+    },
+    venue: {
+        dashboard: {
+            confirm_delete: 'Delete this venue?',
+            delete_error: 'Failed to delete the venue.',
+        },
+        registration: {
+            success: 'Venue registered.',
+            error: 'Failed to register the venue.',
+            title: 'Register a venue',
+            name: 'Venue name',
+            name_placeholder: 'e.g. Hongdae Busking Zone',
+            address: 'Address',
+            address_placeholder: 'Street address',
+            description: 'Description',
+            description_placeholder: 'Tell performers about this venue',
+            submit: 'Register venue',
+        },
     },
 }
 

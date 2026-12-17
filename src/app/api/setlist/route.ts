@@ -29,17 +29,19 @@ export async function POST(request: Request) {
         const { action, performanceId } = body
 
         // SECURITY: Verify ownership for performance-specific operations
-        if (performanceId) {
-            const isOwner = await verifySingerOwnership(performanceId, userId)
-            if (!isOwner) {
-                return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-            }
+        // performanceId is mandatory: an undefined filter would match every row
+        if (typeof performanceId !== 'string' || !performanceId) {
+            return NextResponse.json({ error: 'Missing performanceId' }, { status: 400 })
+        }
+        const isOwner = await verifySingerOwnership(performanceId, userId)
+        if (!isOwner) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
         }
 
         switch (action) {
             case 'update_setlist': {
-                const { performanceId, songIds } = body
-                
+                const songIds: string[] = Array.isArray(body.songIds) ? body.songIds : []
+
                 await prisma.$transaction(async (tx) => {
                     // 1. Get current statuses to preserve them
                     const existingMapping = await tx.performanceSong.findMany({
@@ -64,7 +66,7 @@ export async function POST(request: Request) {
                                 performanceId,
                                 songId,
                                 order: index,
-                                status: (statusMap[songId] || 'pending') as any
+                                status: statusMap[songId] || 'pending'
                             }))
                         })
                     }
@@ -77,11 +79,14 @@ export async function POST(request: Request) {
             }
 
             case 'update_song_status': {
-                const { performanceId, songId, status } = body
-                
+                const { songId, status } = body
+                if (typeof songId !== 'string' || (status !== 'pending' && status !== 'completed')) {
+                    return NextResponse.json({ error: 'Invalid song status' }, { status: 400 })
+                }
+
                 await prisma.performanceSong.updateMany({
                     where: { performanceId, songId },
-                    data: { status: status as any }
+                    data: { status }
                 })
                 
                 revalidatePath(`/live/${performanceId}`)
@@ -90,8 +95,11 @@ export async function POST(request: Request) {
             }
 
             case 'update_order': {
-                const { performanceId, songIds } = body
-                
+                const { songIds } = body
+                if (!Array.isArray(songIds)) {
+                    return NextResponse.json({ error: 'Invalid songIds' }, { status: 400 })
+                }
+
                 await prisma.$transaction(
                     songIds.map((id: string, index: number) =>
                         prisma.performanceSong.updateMany({

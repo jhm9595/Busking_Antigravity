@@ -1,34 +1,51 @@
-export type PerformanceStatus = 'live' | 'scheduled' | 'completed'
+export type PerformanceStatus = 'live' | 'scheduled' | 'completed' | 'canceled'
 
 const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000
 
+/** Maps any stored status (including the legacy British spelling) to a canonical one. */
 function normalizePerformanceStatus(currentStatus: string): PerformanceStatus {
-  if (currentStatus === 'live' || currentStatus === 'completed') {
-    return currentStatus
+  const normalized = String(currentStatus ?? '').trim().toLowerCase()
+  if (normalized === 'cancelled' || normalized === 'canceled') {
+    return 'canceled'
   }
+  if (normalized === 'live' || normalized === 'completed') {
+    return normalized
+  }
+  // 'scheduled', legacy 'planned' and anything unknown
   return 'scheduled'
 }
 
+function resolveStatusAt(now: Date, start: Date, end: Date, current: PerformanceStatus): PerformanceStatus {
+  // Terminal states are never overridden by the clock
+  if (current === 'canceled' || current === 'completed') {
+    return current
+  }
+  if (now >= end) {
+    return 'completed'
+  }
+  if (now >= start) {
+    return 'live'
+  }
+  // Before the start time: keep 'live' if the singer started early
+  return current
+}
+
+/**
+ * Single source of truth for "what state is this performance in right now".
+ * Read-only: callers decide whether to persist `status` when `shouldUpdate` is true.
+ */
 export function resolvePerformanceStatus(
   startTime: Date,
   endTime: Date | null,
   currentStatus: string
 ): { status: PerformanceStatus; shouldUpdate: boolean } {
   const normalizedCurrent = normalizePerformanceStatus(currentStatus)
-  const now = new Date()
   const safeEndTime = endTime ?? new Date(startTime.getTime() + DEFAULT_DURATION_MS)
-
-  let resolved: PerformanceStatus = normalizedCurrent
-
-  if (safeEndTime <= now) {
-    resolved = 'completed'
-  } else if (normalizedCurrent === 'scheduled' && startTime <= now) {
-    resolved = 'live'
-  }
+  const resolved = resolveStatusAt(new Date(), startTime, safeEndTime, normalizedCurrent)
 
   return {
     status: resolved,
-    shouldUpdate: resolved !== normalizedCurrent
+    shouldUpdate: resolved !== currentStatus
   }
 }
 

@@ -2,6 +2,13 @@ import { LocaleTypes } from './en'
 
 export const ko: LocaleTypes = {
     common: {
+        not_found_title: '페이지를 찾을 수 없습니다',
+        not_found_desc: '요청하신 페이지가 없거나 이동되었습니다.',
+        go_home: '홈으로 가기',
+        error_title: '문제가 발생했습니다',
+        error_desc: '예상치 못한 오류가 발생했습니다. 다시 시도해주세요.',
+        retry: '다시 시도',
+        points_cost: '({points}P 소모)',
         loading: '불러오는 중...',
         error: '문제가 발생했습니다',
         unknown_error: '알 수 없는 오류가 발생했습니다',
@@ -89,6 +96,7 @@ export const ko: LocaleTypes = {
             edit: '정보 수정',
         },
         form: {
+            streaming_new: 'NEW',
             title: '공연 제목',
             title_placeholder: '공연의 제목을 입력하세요',
             description: '상세 설명',
@@ -169,6 +177,19 @@ export const ko: LocaleTypes = {
         request_failed: '신청곡 전송에 실패했습니다.',
     },
     dashboard: {
+        team: {
+            title: '내 팀',
+            leave: '팀 나가기',
+            empty: '아직 다른 팀원이 없습니다.',
+            join_title: '팀 참여',
+            join_desc: '팀 ID를 입력해 다른 가수들과 프로필을 묶을 수 있습니다.',
+            team_id_placeholder: '팀 ID',
+            join_btn: '참여',
+        },
+        sync_error: '동기화 오류: {message}',
+        fetch_performances_failed: '공연 정보를 가져오는데 실패했습니다.',
+        no_scheduled_performance: '예정된 공연이 없습니다. 먼저 공연을 예약해주세요.',
+        start_failed: '공연 시작에 실패했습니다. 다시 시도해주세요.',
         title: '가수 대시보드',
         welcome: '환영합니다, {name}님!',
         subtitle: '오늘 밤, 당신의 무대를 화려하게 장식할 준비가 되셨나요?',
@@ -220,6 +241,26 @@ export const ko: LocaleTypes = {
         withdraw_title: '회원 탈퇴',
         withdraw_message: '정말 탈퇴하시겠습니까? 모든 데이터가 영구 삭제되며 복구할 수 없습니다.',
         withdraw_btn: '탈퇴하기',
+        edit: {
+            btn: '대시보드 편집',
+            panel_title: '대시보드 편집 모드',
+            panel_desc: '위젯의 크기(1/2, 1/1)와 노출 순서를 변경하고, 숨겨진 위젯을 다시 추가할 수 있습니다.',
+            reset: '기본값 초기화',
+            cancel: '취소',
+            save: '레이아웃 저장',
+            hidden_widgets: '숨겨진 위젯 목록',
+            no_hidden_widgets: '숨겨진 위젯이 없습니다.',
+            size_half: '1/2 크기',
+            size_full: '1/1 크기',
+        },
+        widgets: {
+            performance: '공연 관리',
+            booking: '받은 섭외 요청',
+            followers: '나의 팬 (팔로워)',
+            qr: '프로필 QR 코드',
+            team: '나의 팀',
+            songs: '노래 보관함',
+        },
     },
     publicPages: {
         footer: {
@@ -493,6 +534,7 @@ export const ko: LocaleTypes = {
         }
     },
     chat: {
+        opened_system: '채팅창이 열렸습니다!',
         title: '실시간 채팅',
         placeholder: '메시지를 입력하세요...',
         send: '전송',
@@ -551,5 +593,23 @@ export const ko: LocaleTypes = {
         live_now: '라이브 중',
         you_are_here: '현재 위치',
         enable_location_help: '내 위치를 활성화하려면 {icon} 아이콘을 클릭하세요',
+    },
+    venue: {
+        dashboard: {
+            confirm_delete: '이 공연장을 삭제할까요?',
+            delete_error: '공연장 삭제에 실패했습니다.',
+        },
+        registration: {
+            success: '공연장이 등록되었습니다.',
+            error: '공연장 등록에 실패했습니다.',
+            title: '공연장 등록',
+            name: '공연장 이름',
+            name_placeholder: '예: 홍대 버스킹 존',
+            address: '주소',
+            address_placeholder: '도로명 주소',
+            description: '설명',
+            description_placeholder: '공연자에게 이 공연장을 소개해주세요',
+            submit: '공연장 등록',
+        },
     },
 }

@@ -7,22 +7,23 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/run-contract-tests.js",
+    "test:e2e": "playwright test",
+    "sync:realtime-lib": "node scripts/sync-realtime-lib.js",
+    "check:realtime-lib": "node scripts/sync-realtime-lib.js --check",
+    "verify": "npm run check:realtime-lib && npm run typecheck && npm run lint && npm test",
+    "db:migrate": "prisma migrate deploy",
     "predeploy": "powershell -ExecutionPolicy Bypass -File ./test-suite/pre-deploy.ps1",
     "deploy": "npm run build && npm run start"
   },
   "dependencies": {
     "@clerk/nextjs": "^6.36.8",
     "@prisma/client": "^5.22.0",
-    "@react-google-maps/api": "^2.20.8",
-    "@stripe/stripe-js": "^8.9.0",
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.90.1",
-    "@types/leaflet": "^1.9.21",
     "clsx": "^2.1.1",
-    "date-fns": "^4.1.0",
-    "framer-motion": "^12.25.0",
     "leaflet": "^1.9.4",
-    "libsodium-wrappers": "^0.8.2",
     "lucide-react": "^0.562.0",
     "next": "16.1.1",
     "next-themes": "^0.4.6",
@@ -33,13 +34,12 @@
     "react-leaflet": "^5.0.0",
     "react-resizable-panels": "^4.7.1",
     "socket.io-client": "^4.8.3",
-    "stripe": "^20.4.1",
-    "tailwind-merge": "^3.4.0",
-    "zustand": "^5.0.9"
+    "tailwind-merge": "^3.4.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.2",
     "@tailwindcss/postcss": "^4",
+    "@types/leaflet": "^1.9.21",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -49,5 +49,8 @@
     "prisma": "^5.22.0",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

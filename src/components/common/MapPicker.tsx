@@ -7,9 +7,15 @@ import L from 'leaflet'
 import { Search, LocateFixed } from 'lucide-react'
 import { useLanguage } from '@/contexts/LanguageContext'
 
+interface NominatimResult {
+    lat: string
+    lon: string
+    display_name: string
+}
+
 // Fix default icon issue in Next.js/Webpack
 const fixLeafletIcon = () => {
-    delete (L.Icon.Default.prototype as any)._getIconUrl
+    delete (L.Icon.Default.prototype as { _getIconUrl?: unknown })._getIconUrl
     L.Icon.Default.mergeOptions({
         iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
         iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
@@ -69,7 +75,7 @@ function MapPicker({ onLocationSelect, initialLat, initialLng, readonly }: MapPi
 
     // Search state
     const [searchQuery, setSearchQuery] = useState('')
-    const [searchResults, setSearchResults] = useState<any[]>([])
+    const [searchResults, setSearchResults] = useState<NominatimResult[]>([])
     const [isSearching, setIsSearching] = useState(false)
     const [hasSearched, setHasSearched] = useState(false)
     const [mapCenter, setMapCenter] = useState<L.LatLngExpression | null>(
@@ -148,7 +154,7 @@ function MapPicker({ onLocationSelect, initialLat, initialLng, readonly }: MapPi
         }
     }
 
-    const selectResult = (result: any) => {
+    const selectResult = (result: NominatimResult) => {
         const lat = parseFloat(result.lat)
         const lng = parseFloat(result.lon)
         const newPos = new L.LatLng(lat, lng)
@@ -223,7 +229,7 @@ function MapPicker({ onLocationSelect, initialLat, initialLng, readonly }: MapPi
                             onClick={handleGoToMyLocation}
                             className="p-1.5 rounded transition-colors flex items-center justify-center shrink-0"
                             style={{ backgroundColor: 'var(--color-card)', color: 'var(--color-text-primary)', border: '1px solid var(--color-border)' }}
-                            title={t('performance.form.map_my_location') || '내 위치로 이동'}
+                            title={t('performance.form.map_my_location')}
                         >
                             <LocateFixed className="w-4 h-4" />
                         </button>
@@ -232,7 +238,7 @@ function MapPicker({ onLocationSelect, initialLat, initialLng, readonly }: MapPi
                     {/* Search Results */}
                     {searchResults.length > 0 && (
                         <ul className="mt-2 max-h-40 overflow-y-auto border-t divide-y rounded-md shadow-inner" style={{ borderColor: 'var(--color-border)', background: 'var(--color-popup, var(--color-card))' }}>
-                            {searchResults.map((result: any, index: number) => (
+                            {searchResults.map((result, index) => (
                                 <li key={index}>
                                     <button
                                         onClick={() => selectResult(result)}

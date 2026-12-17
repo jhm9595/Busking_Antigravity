@@ -10,7 +10,7 @@ import { FaFacebook, FaYoutube, FaInstagram, FaSoundcloud, FaTiktok } from 'reac
 import { FaXTwitter } from 'react-icons/fa6'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { useUser } from '@clerk/nextjs'
-import BookingRequestModal from '@/components/audience/BookingRequestModal'
+import BookingRequestModal, { type BookingRequestFormData } from '@/components/audience/BookingRequestModal'
 import { getPerformanceById, getSinger, updatePerformanceStatus } from '@/services/singer'
 import { getEffectiveStatus, formatLocalDate, formatLocalTime, formatTimeRange } from '@/utils/performance'
 
@@ -20,13 +20,26 @@ const MapPicker = dynamic(() => import('@/components/common/MapPicker'), {
     ssr: false
 })
 
+interface SingerPerformance {
+    id: string
+    title: string
+    status: string
+    startTime: string
+    endTime?: string | null
+    locationText: string
+    locationLat: number | null
+    locationLng: number | null
+    chatEnabled: boolean
+}
+
 interface SingerData {
     id: string
     stageName: string
     fanCount: number
     isVerified: boolean
-    performances: any[]
+    performances: SingerPerformance[]
     bio?: string
+    socialLinks?: string | null
     profile?: {
         avatarUrl?: string
     }
@@ -59,20 +72,11 @@ export default function SingerDetailPage() {
                 // Users should intentionally choose when to enter live, not be forced
                 // The profile page already shows a prominent "LIVE NOW" section with "Enter Live" button
 
-                if (typeof window !== 'undefined') {
-                    let fanId = user?.id
-                    if (!fanId) {
-                        const storedFanId = localStorage.getItem('busking_fan_id') || `fan_${Math.random().toString(36).substr(2, 9)}`
-                        localStorage.setItem('busking_fan_id', storedFanId)
-                        fanId = storedFanId
-                    }
-
-                    const followRes = await fetch(`/api/singers/${singerId}/follow?fanId=${fanId}`)
-                    if (followRes.ok) {
-                        const followData = await followRes.json()
-                        setIsFollowed(followData.isFollowed)
-                        setSinger(prev => prev ? { ...prev, fanCount: followData.fanCount } : null)
-                    }
+                const followRes = await fetch(`/api/singers/${singerId}/follow`)
+                if (followRes.ok) {
+                    const followData = await followRes.json()
+                    setIsFollowed(followData.isFollowed)
+                    setSinger(prev => prev ? { ...prev, fanCount: followData.fanCount } : null)
                 }
             } catch (error) {
                 console.error('Error fetching data:', error)
@@ -85,20 +89,18 @@ export default function SingerDetailPage() {
 
     const handleFollow = async () => {
         if (!singer) return
+        // Following is tied to an account
+        if (!user?.id) {
+            router.push(`/sign-in?redirect_url=${encodeURIComponent(window.location.href)}`)
+            return
+        }
         const prevFollowed = isFollowed
         const prevCount = singer.fanCount
         setIsFollowed(!isFollowed)
         setSinger({ ...singer, fanCount: isFollowed ? singer.fanCount - 1 : singer.fanCount + 1 })
 
-        let fanId = user?.id || (typeof window !== 'undefined' ? localStorage.getItem('busking_fan_id') : null)
-        if (!fanId) return
-
         try {
-            const res = await fetch(`/api/singers/${singer.id}/follow`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ fanId })
-            })
+            const res = await fetch(`/api/singers/${singer.id}/follow`, { method: 'POST' })
             if (!res.ok) throw new Error(t('common.error_follow'))
             const data = await res.json()
             setIsFollowed(data.isFollowed)
@@ -145,9 +147,9 @@ export default function SingerDetailPage() {
         window.open(finalUrl, '_blank')
     }
 
-    const socialLinks = (singer as any)?.socialLinks ? JSON.parse((singer as any).socialLinks) : {}
+    const socialLinks: Record<string, string | undefined> = singer?.socialLinks ? JSON.parse(singer.socialLinks) : {}
 
-    const handleBookingSubmit = async (data: any) => {
+    const handleBookingSubmit = async (data: BookingRequestFormData) => {
         try {
             const res = await fetch('/api/booking', {
                 method: 'POST',
@@ -182,11 +184,11 @@ export default function SingerDetailPage() {
 
                 <div className="absolute bottom-0 left-0 w-full p-6 z-10 flex flex-col items-center text-center">
                     <div className="relative mb-4">
-                        <div className={`w-28 h-28 rounded-full border-4 border-background bg-muted overflow-hidden shadow-2xl ${singer.performances.some((p: any) => getEffectiveStatus(p) === 'live') ? 'shadow-red-500/50 ring-4 ring-red-500/30' : 'shadow-primary/20'}`}>
+                        <div className={`w-28 h-28 rounded-full border-4 border-background bg-muted overflow-hidden shadow-2xl ${singer.performances.some((p) => getEffectiveStatus(p) === 'live') ? 'shadow-red-500/50 ring-4 ring-red-500/30' : 'shadow-primary/20'}`}>
                             {singer.profile?.avatarUrl ? (
                                 <img src={singer.profile.avatarUrl} className="w-full h-full object-cover" alt={singer.stageName} />
                             ) : (
-                                <div className={`w-full h-full flex items-center justify-center text-primary-foreground text-4xl font-black italic ${singer.performances.some((p: any) => getEffectiveStatus(p) === 'live') ? 'bg-gradient-to-br from-red-600 to-red-700' : 'bg-gradient-to-br from-primary to-primary/80'}`}>
+                                <div className={`w-full h-full flex items-center justify-center text-primary-foreground text-4xl font-black italic ${singer.performances.some((p) => getEffectiveStatus(p) === 'live') ? 'bg-gradient-to-br from-red-600 to-red-700' : 'bg-gradient-to-br from-primary to-primary/80'}`}>
                                     {singer.stageName?.[0] || t('common.singer_fallback')[0]}
                                 </div>
                             )}
@@ -195,7 +197,7 @@ export default function SingerDetailPage() {
                     
                     <h1 className="text-3xl font-black italic tracking-tight mb-1 uppercase flex items-center gap-3 justify-center">
                         {singer.stageName || t('common.singer_fallback')}
-                        {singer.performances.some((p: any) => getEffectiveStatus(p) === 'live') && (
+                        {singer.performances.some((p) => getEffectiveStatus(p) === 'live') && (
                             <span className="inline-flex items-center gap-1.5 bg-red-600/90 text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-lg shadow-red-600/30 animate-pulse">
                                 <span className="relative flex h-2 w-2">
                                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white/70 opacity-75"></span>
@@ -281,7 +283,7 @@ export default function SingerDetailPage() {
                 </div>
 
                 {/* 4. LIVE NOW HIGHLIGHT (HIGHEST PRIORITY) */}
-                {singer.performances.some((p: any) => getEffectiveStatus(p) === 'live') && (
+                {singer.performances.some((p) => getEffectiveStatus(p) === 'live') && (
                     <div className="space-y-4 animate-in slide-in-from-bottom-4 duration-1000">
                         <div className="flex items-center justify-between">
                             <h2 className="text-xl font-black italic flex items-center gap-2 tracking-tight uppercase">
@@ -293,8 +295,8 @@ export default function SingerDetailPage() {
                             </h2>
                         </div>
                         {singer.performances
-                            .filter((p: any) => getEffectiveStatus(p) === 'live')
-                            .map((perf: any) => (
+                            .filter((p) => getEffectiveStatus(p) === 'live')
+                            .map((perf) => (
                                 <div key={perf.id} className="relative group p-[2px] rounded-[36px] bg-gradient-to-br from-red-500 via-rose-600 to-primary shadow-[0_0_40px_rgba(239,68,68,0.2)] overflow-hidden hover:scale-[1.02] transition-all duration-700">
                                     <div className="bg-card rounded-[34px] p-8 relative z-10 overflow-hidden">
                                         {/* Animated Background Pulse */}
@@ -347,14 +349,14 @@ export default function SingerDetailPage() {
                         {t('performance.upcoming')}
                     </h2>
                     <div className="space-y-4">
-                        {singer.performances.filter((p: any) => getEffectiveStatus(p) === 'planned').length === 0 ? (
+                        {singer.performances.filter((p) => getEffectiveStatus(p) === 'planned').length === 0 ? (
                             <div className="p-10 bg-card rounded-3xl border border-dashed border-border text-center text-muted-foreground text-xs font-black uppercase italic tracking-widest">
                                 {t('performance.list.empty_upcoming')}
                             </div>
                         ) : (
                             singer.performances
-                                .filter((p: any) => getEffectiveStatus(p) === 'planned')
-                                .map((perf: any) => (
+                                .filter((p) => getEffectiveStatus(p) === 'planned')
+                                .map((perf) => (
                                     <div key={perf.id} className="bg-card border border-border rounded-3xl overflow-hidden group hover:border-primary/20 transition-all shadow-xl">
                                         <div className="p-5 relative">
                                             <div className="flex flex-col gap-1 mb-5">

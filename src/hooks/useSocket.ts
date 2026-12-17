@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef, useSyncExternalStore } from 'react'
 import { io, Socket } from 'socket.io-client'
 
 type SocketStatus = 'disconnected' | 'connecting' | 'connected' | 'error'
@@ -23,6 +23,35 @@ interface UseSocketReturn {
     disconnect: () => void
 }
 
+interface SocketState {
+    socket: Socket | null
+    status: SocketStatus
+}
+
+const INITIAL_SOCKET_STATE: SocketState = { socket: null, status: 'disconnected' }
+
+// The connection is an external system; this tiny store lets it publish its
+// state so React can read it with useSyncExternalStore.
+function createSocketStore() {
+    let state = INITIAL_SOCKET_STATE
+    const listeners = new Set<() => void>()
+    return {
+        get: () => state,
+        set: (patch: Partial<SocketState>) => {
+            state = { ...state, ...patch }
+            listeners.forEach((listener) => listener())
+        },
+        subscribe: (listener: () => void) => {
+            listeners.add(listener)
+            return () => {
+                listeners.delete(listener)
+            }
+        },
+    }
+}
+
+const getServerSocketState = () => INITIAL_SOCKET_STATE
+
 export function useSocket(options: UseSocketOptions = {}): UseSocketReturn {
     const {
         url,
@@ -32,8 +61,8 @@ export function useSocket(options: UseSocketOptions = {}): UseSocketReturn {
         transports = ['websocket', 'polling'],
     } = options
 
-    const [socket, setSocket] = useState<Socket | null>(null)
-    const [status, setStatus] = useState<SocketStatus>('disconnected')
+    const [store] = useState(createSocketStore)
+    const { socket, status } = useSyncExternalStore(store.subscribe, store.get, getServerSocketState)
     const socketRef = useRef<Socket | null>(null)
 
     const connect = useCallback(() => {
@@ -46,30 +75,28 @@ export function useSocket(options: UseSocketOptions = {}): UseSocketReturn {
         })
 
         newSocket.on('connect', () => {
-            setStatus('connected')
+            store.set({ status: 'connected' })
         })
 
         newSocket.on('disconnect', () => {
-            setStatus('disconnected')
+            store.set({ status: 'disconnected' })
         })
 
         newSocket.on('connect_error', () => {
-            setStatus('error')
+            store.set({ status: 'error' })
         })
 
         socketRef.current = newSocket
-        setSocket(newSocket)
-        setStatus('connecting')
-    }, [url, reconnectionAttempts, reconnectionDelay, transports])
+        store.set({ socket: newSocket, status: 'connecting' })
+    }, [url, reconnectionAttempts, reconnectionDelay, transports, store])
 
     const disconnect = useCallback(() => {
         if (socketRef.current) {
             socketRef.current.disconnect()
             socketRef.current = null
-            setSocket(null)
-            setStatus('disconnected')
+            store.set({ socket: null, status: 'disconnected' })
         }
-    }, [])
+    }, [store])
 
     const emit = useCallback((event: string, data?: unknown) => {
         if (socketRef.current?.connected) {
@@ -121,12 +148,12 @@ export function useSocket(options: UseSocketOptions = {}): UseSocketReturn {
 interface UseSocketRoomOptions extends UseSocketOptions {
     performanceId?: string
     username?: string
-    userType?: 'singer' | 'audience'
+    /** Signed owner token; the server derives the role from it */
     controlToken?: string
 }
 
 export function useSocketRoom(options: UseSocketRoomOptions = {}) {
-    const { performanceId, username, userType, controlToken, ...socketOptions } = options
+    const { performanceId, username, controlToken, ...socketOptions } = options
     const result = useSocket(socketOptions)
 
     const joinRoom = useCallback(() => {
@@ -135,10 +162,9 @@ export function useSocketRoom(options: UseSocketRoomOptions = {}) {
         result.emit('join_room', {
             performanceId,
             username: username || 'Guest',
-            userType: userType || 'audience',
             controlToken,
         })
-    }, [result, performanceId, username, userType, controlToken])
+    }, [result, performanceId, username, controlToken])
 
     return {
         ...result,
