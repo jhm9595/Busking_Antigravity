@@ -5,13 +5,14 @@ import { useRouter } from 'next/navigation'
 import PerformanceItem from './PerformanceItem'
 import styles from '@/styles/singer/PerformanceList.module.css'
 import { useLanguage } from '@/contexts/LanguageContext'
+import type { SingerPerformance, SingerSong } from '@/hooks/useSingerResources'
 import { RotateCcw } from 'lucide-react'
 import { getEffectiveStatus } from '@/utils/performance'
 
 interface PerformanceListProps {
-    performances: any[]
+    performances: SingerPerformance[]
     loading: boolean
-    allSongs: any[]
+    allSongs: SingerSong[]
     onRefresh?: () => void
     initialLoading?: boolean
     activeTab: 'live' | 'upcoming' | 'past'
@@ -23,7 +24,7 @@ export default function PerformanceList({ performances, loading, allSongs, onRef
     const router = useRouter()
     const [expandedPerfId, setExpandedPerfId] = useState<string | null>(null)
     const [deletingIds, setDeletingIds] = useState<string[]>([])
-    const [timers, setTimers] = useState<Record<string, any>>({})
+    const [timers, setTimers] = useState<Record<string, ReturnType<typeof setTimeout>>>({})
 
     const live = performances.filter(p => getEffectiveStatus(p) === 'live')
 

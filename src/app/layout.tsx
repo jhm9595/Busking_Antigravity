@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import Script from "next/script";
 import "./globals.css";
+import { getAppUrl } from "@/lib/app-url";
 
 // Replaced external Google fonts with system fonts for build stability
 const systemSans = "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 const systemMono = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://busking.minibig.pw"),
+  metadataBase: new URL(getAppUrl()),
   alternates: {
     canonical: "/",
   },
@@ -54,13 +55,12 @@ export default function RootLayout({
 }>) {
   return (
     <ClerkProvider>
-      <html suppressHydrationWarning>
+      <html lang="ko" suppressHydrationWarning>
         <body
           suppressHydrationWarning
           className="antialiased bg-background text-foreground transition-colors duration-300"
           style={{ 
             fontFamily: systemSans,
-            // @ts-ignore
             '--font-geist-sans': systemSans,
             '--font-geist-mono': systemMono
           } as React.CSSProperties}

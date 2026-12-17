@@ -1,10 +1,13 @@
 import { type MetadataRoute } from 'next'
+import { getAppUrl } from '@/lib/app-url'
 import { prisma } from '@/lib/prisma'
 
-export const dynamic = 'force-static'
+// The Docker build has no database, so the first render lists static pages only;
+// it is regenerated with singer pages at runtime, at most once an hour.
+export const revalidate = 3600
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://minimic.app').replace(/\/$/, '')
+  const baseUrl = getAppUrl()
 
   // Static pages
   const staticPages = [

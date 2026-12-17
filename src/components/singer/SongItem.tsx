@@ -2,9 +2,10 @@
 
 import React, { useState } from 'react'
 import { Trash2, Link as LinkIcon } from 'lucide-react'
+import type { SingerSong } from '@/hooks/useSingerResources'
 
 interface SongItemProps {
-    song: any
+    song: SingerSong
     onDelete: (id: string) => void
 }
 

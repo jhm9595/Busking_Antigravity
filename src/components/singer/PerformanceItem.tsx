@@ -7,6 +7,7 @@ import styles from '@/styles/singer/PerformanceItem.module.css'
 import SetlistManager from './SetlistManager'
 import EditPerformanceModal from './EditPerformanceModal'
 import { useLanguage } from '@/contexts/LanguageContext'
+import type { SingerPerformance, SingerSong } from '@/hooks/useSingerResources'
 import { getEffectiveStatus, formatLocalTime } from '@/utils/performance'
 
 // Dynamic MapPicker (Readonly)
@@ -18,11 +19,11 @@ const MapPicker = dynamic(() => import('@/components/common/MapPicker'), {
 })
 
 interface PerformanceItemProps {
-    performance: any
+    performance: SingerPerformance
     expanded: boolean
     onToggleExpand: () => void
     isPast: boolean
-    allSongs: any[]
+    allSongs: SingerSong[]
     onDelete?: () => void
     onRefresh?: () => void
 }
@@ -30,7 +31,7 @@ interface PerformanceItemProps {
 export default function PerformanceItem({ performance: perf, expanded, onToggleExpand, isPast, allSongs, onDelete, onRefresh }: PerformanceItemProps) {
     const { t } = useLanguage()
     const router = useRouter()
-    const setlist = perf.songs || perf.performanceSongs?.map((ps: any) => ps.song) || []
+    const setlist = perf.songs || perf.performanceSongs?.map((ps) => ps.song) || []
     const [isSetlistEditing, setIsSetlistEditing] = useState(false)
     const [isEditing, setIsEditing] = useState(false)
 
@@ -220,7 +221,7 @@ export default function PerformanceItem({ performance: perf, expanded, onToggleE
                             <>
                                 {setlist.length > 0 ? (
                                     <ul className={styles.songList}>
-                                        {setlist.map((song: any) => (
+                                        {setlist.map((song) => (
                                             <li key={song.id} className={styles.songItem}>
                                                 <div>
                                                     <span className={styles.songTitle}>{song.title}</span>

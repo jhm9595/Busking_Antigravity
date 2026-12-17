@@ -1,20 +1,28 @@
 import { NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
+import { prisma } from '@/lib/prisma'
+import { getActorUserId } from '@/lib/access'
 import { buildPaymentReturnUrl } from '@/lib/kakaoRedirect'
 
+// GET ?payment=cancel|fail&orderId=...   (cancel / fail redirect from Kakao Pay)
 export async function GET(req: Request) {
-  const cookieStore = await cookies()
-  const returnUrlCookie = cookieStore.get('kakao_return_url')?.value
-  const defaultRedirect = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
-  const fallbackRedirect = `${defaultRedirect}/explore`
   const { searchParams } = new URL(req.url)
-  const payment = searchParams.get('payment') || 'fail'
-  const error = searchParams.get('error') || undefined
+  const payment = searchParams.get('payment') === 'cancel' ? 'cancel' : 'fail'
+  const orderId = searchParams.get('orderId')
 
-  return NextResponse.redirect(
-    buildPaymentReturnUrl(defaultRedirect, returnUrlCookie || fallbackRedirect, {
-      payment,
-      error,
-    })
-  )
+  let returnPath: string | null = null
+  try {
+    const actorUserId = await getActorUserId()
+    const order = orderId ? await prisma.paymentOrder.findUnique({ where: { id: orderId } }) : null
+    if (order && actorUserId && order.profileId === actorUserId) {
+      returnPath = order.returnPath
+      await prisma.paymentOrder.updateMany({
+        where: { id: order.id, status: 'ready' },
+        data: { status: payment === 'cancel' ? 'canceled' : 'failed' },
+      })
+    }
+  } catch (error) {
+    console.error('Payment result error:', error)
+  }
+
+  return NextResponse.redirect(buildPaymentReturnUrl(returnPath, { payment }))
 }

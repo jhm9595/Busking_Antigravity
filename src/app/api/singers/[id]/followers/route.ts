@@ -1,55 +1,40 @@
-
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { requireOwnerWrite, accessErrorCode } from '@/lib/access'
 
+// GET: follower list of a singer. Owner only — it reveals who follows whom.
 export async function GET(
-    request: Request,
+    _request: Request,
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
         const { id } = await params
-        // Fetch follows for this singer
+        const access = await requireOwnerWrite(id)
+        if (!access.allowed) {
+            return NextResponse.json({ error: accessErrorCode(access.statusCode) }, { status: access.statusCode })
+        }
+
         const follows = await prisma.follow.findMany({
             where: { singerId: id },
-            select: { fanId: true, createdAt: true }
+            select: { fanId: true }
         })
 
         if (follows.length === 0) {
             return NextResponse.json({ followers: [], anonymousCount: 0 })
         }
 
-        const fanIds = follows.map(f => f.fanId)
-
-        // Find profiles for these fans
         const profiles = await prisma.profile.findMany({
-            where: { id: { in: fanIds } },
-            select: {
-                id: true,
-                nickname: true,
-                avatarUrl: true
-            }
+            where: { id: { in: follows.map((f) => f.fanId) } },
+            select: { id: true, nickname: true, avatarUrl: true }
         })
 
-        // Map profiles back to follows to include follow date? 
-        // Or just return profiles.
-        // We also want to know how many are anonymous (not in profile table).
-
-        // Actually, if a user isn't in Profile table, they are likely anonymous device users.
-        // But Profile table should contain all users if created via Clerk? No, unauth users don't have Profile.
-        // So anonymous count = total follows - found profiles.
-
-        const anonymousCount = follows.length - profiles.length
-
+        // Followers without a profile row are legacy anonymous device follows
         return NextResponse.json({
             followers: profiles,
-            anonymousCount
+            anonymousCount: follows.length - profiles.length
         })
-
     } catch (error) {
         console.error('Error fetching followers:', error)
-        return NextResponse.json(
-            { error: 'Internal Server Error' },
-            { status: 500 }
-        )
+        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
     }
 }

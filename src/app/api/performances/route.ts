@@ -2,12 +2,15 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getPerformanceSortKey, resolvePerformanceStatus } from '@/lib/performance-lifecycle'
 import { toKSTISOString } from '@/lib/kst-time'
+import { debitPoints } from '@/lib/points'
 import { auth } from '@clerk/nextjs/server'
+import type { Prisma } from '@prisma/client'
 
 export async function GET(request: Request) {
     try {
         const { searchParams } = new URL(request.url)
-        const fanId = searchParams.get('fanId')
+        // "Followed" personalisation uses the signed-in user, never an id from the URL
+        const { userId: fanId } = await auth()
         const query = searchParams.get('query')
         const filter = searchParams.get('filter') // 'all', 'live', 'followed'
 
@@ -21,7 +24,7 @@ export async function GET(request: Request) {
             followedSingerIds = follows.map(f => f.singerId)
         }
 
-        const whereClause: any = {
+        const whereClause: Prisma.PerformanceWhereInput = {
             status: {
                 in: ['live', 'scheduled']
             }
@@ -47,7 +50,8 @@ export async function GET(request: Request) {
                 singer: {
                     select: {
                         stageName: true,
-                        profile: true
+                        // Public fields only: no email, no point balance
+                        profile: { select: { avatarUrl: true, nickname: true } }
                     }
                 }
             },
@@ -56,7 +60,7 @@ export async function GET(request: Request) {
             }
         })
 
-        const resolvedPerformances = performances.map((p: any) => {
+        const resolvedPerformances = performances.map((p) => {
             const start = new Date(p.startTime)
             const end = p.endTime ? new Date(p.endTime) : null
             const { status } = resolvePerformanceStatus(start, end, p.status)
@@ -71,7 +75,7 @@ export async function GET(request: Request) {
 
         // Filter and Sort
         const validPerformances = resolvedPerformances
-            .filter(p => p.status !== 'completed')
+            .filter(p => p.status !== 'completed' && p.status !== 'canceled')
             .sort((a, b) => getPerformanceSortKey({
                 isFollowed: a.isFollowed,
                 status: a.status,
@@ -146,6 +150,10 @@ export async function POST(request: Request) {
         const durationMs = newEnd.getTime() - newStart.getTime()
         const durationHours = durationMs / (1000 * 60 * 60)
         
+        if (Number.isNaN(durationMs)) {
+            return NextResponse.json({ success: false, error: 'TIME_REQUIRED' }, { status: 400 })
+        }
+
         if (durationHours < 1) {
             return NextResponse.json({ success: false, error: 'MIN_DURATION_NOT_MET' }, { status: 400 })
         }
@@ -154,11 +162,6 @@ export async function POST(request: Request) {
         const totalCost = billableHours * 1000
 
         const result = await prisma.$transaction(async (tx) => {
-            const profile = await tx.profile.findUnique({ where: { id: singerId } })
-            if (!profile || profile.points < totalCost) {
-                throw new Error('INSUFFICIENT_POINTS')
-            }
-
             const existingPerformances = await tx.performance.findMany({
                 where: {
                     singerId,
@@ -174,25 +177,28 @@ export async function POST(request: Request) {
 
             if (overlapping) throw new Error('DUPLICATE_SCHEDULE')
 
-            await tx.profile.update({
-                where: { id: singerId },
-                data: { points: { decrement: totalCost } }
+            // Balance check + decrement in one statement (no double spend)
+            await debitPoints(tx, {
+                profileId: singerId,
+                amount: totalCost,
+                type: 'PERFORMANCE_REGISTER',
+                description: `Registration Fee: ${String(title).slice(0, 100)} (${durationHours.toFixed(1)}h)`
             })
 
-            await tx.pointTransaction.create({
-                data: {
-                    profileId: singerId,
-                    amount: -totalCost,
-                    type: 'PERFORMANCE_REGISTER',
-                    description: `Registration Fee: ${title} (${durationHours.toFixed(1)}h)`
-                }
+            // Only the singer's own songs may go on the setlist
+            const ownedSongs = await tx.song.findMany({
+                where: { id: { in: songIds }, singerId },
+                select: { id: true }
             })
+            const ownedIds = new Set(ownedSongs.map((song) => song.id))
+            const setlistIds = (songIds as string[]).filter((id, index, all) => ownedIds.has(id) && all.indexOf(id) === index)
+            if (setlistIds.length === 0) throw new Error('SONGS_REQUIRED')
 
             const performance = await tx.performance.create({
                 data: {
                     singerId,
-                    title,
-                    locationText,
+                    title: String(title).trim().slice(0, 200),
+                    locationText: String(locationText).trim().slice(0, 300),
                     locationLat: lat || 37.5665,
                     locationLng: lng || 126.9780,
                     startTime: newStart,
@@ -204,10 +210,10 @@ export async function POST(request: Request) {
                     chatCapacity: 50,
                     status: 'scheduled',
                     performanceSongs: {
-                        create: songIds?.map((id: string, index: number) => ({
+                        create: setlistIds.map((id, index) => ({
                             songId: id,
                             order: index
-                        })) || []
+                        }))
                     }
                 }
             })
@@ -216,16 +222,13 @@ export async function POST(request: Request) {
         })
 
         return NextResponse.json(result)
-    } catch (error: any) {
+    } catch (error) {
+        const message = error instanceof Error ? error.message : ''
+        if (['INSUFFICIENT_POINTS', 'DUPLICATE_SCHEDULE', 'SONGS_REQUIRED'].includes(message)) {
+            return NextResponse.json({ success: false, error: message }, { status: 400 })
+        }
+
         console.error('Failed to add performance:', error)
-        
-        if (error.message === 'INSUFFICIENT_POINTS') {
-            return NextResponse.json({ success: false, error: 'INSUFFICIENT_POINTS' }, { status: 400 })
-        }
-        if (error.message === 'DUPLICATE_SCHEDULE') {
-            return NextResponse.json({ success: false, error: 'DUPLICATE_SCHEDULE' }, { status: 400 })
-        }
-        
-        return NextResponse.json({ success: false, error: error.message || 'UNKNOWN_ERROR' }, { status: 500 })
+        return NextResponse.json({ success: false, error: 'UNKNOWN_ERROR' }, { status: 500 })
     }
 }

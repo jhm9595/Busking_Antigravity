@@ -2,6 +2,13 @@ import { LocaleTypes } from './en'
 
 export const ja: LocaleTypes = {
     common: {
+        not_found_title: 'ページが見つかりません',
+        not_found_desc: 'お探しのページは存在しないか、移動されました。',
+        go_home: 'ホームへ',
+        error_title: '問題が発生しました',
+        error_desc: '予期しないエラーが発生しました。もう一度お試しください。',
+        retry: '再試行',
+        points_cost: '（{points}P 消費）',
         loading: '読み込み中...',
         error: 'エラーが発生しました',
         unknown_error: '不明なエラーが発生しました',
@@ -89,6 +96,7 @@ export const ja: LocaleTypes = {
             edit: '情報を編集',
         },
         form: {
+            streaming_new: 'NEW',
             title: 'ライブ名',
             title_placeholder: 'ライブのタイトルを入力',
             description: '詳細説明',
@@ -169,6 +177,19 @@ export const ja: LocaleTypes = {
         request_failed: 'リクエストの送信に失敗しました。',
     },
     dashboard: {
+        team: {
+            title: 'マイチーム',
+            leave: 'チームを抜ける',
+            empty: 'まだ他のメンバーがいません。',
+            join_title: 'チームに参加',
+            join_desc: 'チームIDを入力して、他のシンガーとプロフィールをまとめます。',
+            team_id_placeholder: 'チームID',
+            join_btn: '参加',
+        },
+        sync_error: '同期エラー: {message}',
+        fetch_performances_failed: '公演情報の取得に失敗しました。',
+        no_scheduled_performance: '予定されている公演がありません。先に公演を予約してください。',
+        start_failed: '公演の開始に失敗しました。もう一度お試しください。',
         title: 'アーティスト管理',
         welcome: 'おかえりなさい、{name}さん！',
         subtitle: '今夜、あなたのステージを輝かせる準備はできていますか？',
@@ -220,6 +241,26 @@ export const ja: LocaleTypes = {
         withdraw_title: '退会',
         withdraw_message: '本当に退会しますか？すべてのデータが永久に削除され、復元はできません。',
         withdraw_btn: '退会する',
+        edit: {
+            btn: 'レイアウト編集',
+            panel_title: 'ダッシュボード編集モード',
+            panel_desc: 'ウィジェットのサイズ(1/2, 1/1)と表示順を変更し、非表示のウィジェットを再表示できます。',
+            reset: '初期設定に戻す',
+            cancel: 'キャンセル',
+            save: 'レイアウト保存',
+            hidden_widgets: '非表示のウィジェットリスト',
+            no_hidden_widgets: '非表示のウィジェットはありません。',
+            size_half: '1/2 サイズ',
+            size_full: '1/1 サイズ',
+        },
+        widgets: {
+            performance: '公演管理',
+            booking: '出演依頼リスト',
+            followers: 'マイファン (フォロワー)',
+            qr: 'プロフィールQRコード',
+            team: 'マイチーム',
+            songs: 'レパートリー管理',
+        },
     },
     publicPages: {
         footer: {
@@ -493,6 +534,7 @@ export const ja: LocaleTypes = {
         }
     },
     chat: {
+        opened_system: 'チャットが開きました！',
         title: 'リアルタイムチャット',
         placeholder: 'メッセージを入力...',
         send: '送信',
@@ -551,5 +593,23 @@ export const ja: LocaleTypes = {
         live_now: 'ライブ中',
         you_are_here: '現在地',
         enable_location_help: '位置情報を有効にするには {icon} アイコンをクリックしてください',
+    },
+    venue: {
+        dashboard: {
+            confirm_delete: 'この会場を削除しますか？',
+            delete_error: '会場の削除に失敗しました。',
+        },
+        registration: {
+            success: '会場を登録しました。',
+            error: '会場の登録に失敗しました。',
+            title: '会場登録',
+            name: '会場名',
+            name_placeholder: '例：弘大バスキングゾーン',
+            address: '住所',
+            address_placeholder: '番地まで入力',
+            description: '説明',
+            description_placeholder: '出演者にこの会場を紹介してください',
+            submit: '会場を登録',
+        },
     },
 }

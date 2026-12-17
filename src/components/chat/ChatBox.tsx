@@ -1,10 +1,11 @@
 'use client'
-import React, { useEffect, useState, useRef } from 'react'
+import React, { useEffect, useState, useRef, useCallback, useSyncExternalStore } from 'react'
 import io, { Socket } from 'socket.io-client'
-import { Send, Music, MessageCircle } from 'lucide-react'
+import { Send, Music, MessageCircle, Plus, Heart, Tv } from 'lucide-react'
 import PixelAvatar, { AvatarConfig } from '@/components/audience/PixelAvatar'
 import AvatarCreator from '@/components/audience/AvatarCreator'
 import { useLanguage } from '@/contexts/LanguageContext'
+import { getRealtimeServerUrl } from '@/lib/realtime-url'
 
 interface Message {
     performanceId: string
@@ -17,6 +18,8 @@ interface Message {
     donorName?: string
     isRequest?: boolean
     isAlert?: boolean
+    /** Machine-readable id of a system message, so it can be shown in the viewer's language */
+    code?: string
     requestData?: {
         title: string
         artist?: string
@@ -40,19 +43,37 @@ interface ChatBoxProps {
     onSongStatusUpdate?: () => void
     onMessagesChange?: (messages: Message[]) => void
     socket?: Socket | null
+    // Sponsor props
+    onSponsor?: (amount: number) => void
+    onWatchAdSponsor?: () => void
+    isSponsoring?: boolean
 }
 
 export default function ChatBox({ 
     performanceId, username, userType, controlToken, chatCapacity, avatarConfig, 
     onAcceptRequest, onRejectRequest, onChatStatusChange, 
-    onViewingCountChange, onSongStatusUpdate, onMessagesChange, socket: externalSocket, className = '' 
+    onViewingCountChange, onSongStatusUpdate, onMessagesChange, socket: externalSocket, className = '',
+    onSponsor, onWatchAdSponsor, isSponsoring = false
 }: ChatBoxProps) {
     const { t } = useLanguage()
     const [messages, setMessages] = useState<Message[]>([])
     const [currentMessage, setCurrentMessage] = useState('')
     const bottomRef = useRef<HTMLDivElement>(null)
-    const [socket, setSocket] = useState<Socket | null>(null)
-    const [isConnected, setIsConnected] = useState(false)
+    // Socket created by this component when the parent does not pass one in.
+    // It is published once it has connected (it is not usable before that).
+    const [internalSocket, setInternalSocket] = useState<Socket | null>(null)
+    const socket = externalSocket ?? internalSocket
+    // Connection state is owned by the socket, so read it straight from there
+    const subscribeToConnection = useCallback((onChange: () => void) => {
+        if (!socket) return () => { }
+        socket.on('connect', onChange)
+        socket.on('disconnect', onChange)
+        return () => {
+            socket.off('connect', onChange)
+            socket.off('disconnect', onChange)
+        }
+    }, [socket])
+    const isConnected = useSyncExternalStore(subscribeToConnection, () => socket?.connected ?? false, () => false)
     const [chatStatus, setChatStatus] = useState<'open' | 'closed'>('closed')
     const [showAvatarSetup, setShowAvatarSetup] = useState(false)
     const [isJoined, setIsJoined] = useState(userType === 'singer')
@@ -60,6 +81,7 @@ export default function ChatBox({
 
     const [localUsername, setLocalUsername] = useState(username || '')
     const [localAvatarConfig, setLocalAvatarConfig] = useState<AvatarConfig | null>(avatarConfig || null)
+    const [showSponsorMenu, setShowSponsorMenu] = useState(false)
     
     const effectiveUsername = username || localUsername
     const effectiveAvatarConfig = avatarConfig || localAvatarConfig
@@ -76,21 +98,20 @@ export default function ChatBox({
 
         if (externalSocket) {
             activeSocket = externalSocket
-            setSocket(externalSocket)
-            setIsConnected(externalSocket.connected)
         } else if (isJoined) {
-            const url = process.env.NEXT_PUBLIC_REALTIME_SERVER_URL
+            const url = getRealtimeServerUrl()
             if (url) {
                 activeSocket = io(url, { reconnectionAttempts: 5, reconnectionDelay: 2000 })
-                setSocket(activeSocket)
             }
         }
 
         if (!activeSocket) return
 
-        const handleConnect = () => setIsConnected(true)
+        const ownSocket = externalSocket ? null : activeSocket
+        const handleConnect = () => {
+            if (ownSocket) setInternalSocket(ownSocket)
+        }
         const handleDisconnect = () => {
-            setIsConnected(false)
             joinedRoomRef.current = null
         }
         const handleChatStatus = (data: { status: 'open' | 'closed' }) => {
@@ -164,10 +185,8 @@ export default function ChatBox({
         if (currentMessage.trim() && socket && isConnected) {
             const messageData = {
                 performanceId,
-                author: effectiveUsername,
-                message: currentMessage,
-                timestamp: new Date().toISOString(),
-                avatarConfig: effectiveAvatarConfig
+                // author, role and timestamp are assigned by the server
+                message: currentMessage
             }
             socket.emit('send_message', messageData)
             setCurrentMessage('')
@@ -217,7 +236,7 @@ export default function ChatBox({
                                                     <span className="animate-bounce">💖</span> {t('chat.sponsorship_title')} <span className="animate-bounce">💖</span>
                                                 </div>
                                                 <p className="font-black text-center text-[13px] mb-1 leading-tight" style={{ color: 'var(--color-text-primary)' }}>
-                                                    <span style={{ color: '#FCD34D' }} className="mr-1.5">{msg.donorName || (msg.message.includes('님') ? msg.message.split('님')[0] : msg.author)}</span>
+                                                    <span style={{ color: '#FCD34D' }} className="mr-1.5">{msg.donorName || msg.author}</span>
                                                     <span className="opacity-60">{t('chat.sponsored_by')}</span> 
                                                     <span className="font-mono ml-1.5" style={{ color: '#FCD34D' }}>{msg.amount?.toLocaleString()}P</span>
                                                 </p>
@@ -251,7 +270,7 @@ export default function ChatBox({
                                 return (
                                     <div key={idx} className="flex justify-center my-2">
                                         <span className="border text-[11px] font-black px-3 py-1 rounded-full uppercase italic" style={{ backgroundColor: 'var(--color-surface-overlay)', borderColor: 'var(--color-border)', color: 'var(--color-text-muted)' }}>
-                                            {msg.message}
+                                            {msg.code === 'CHAT_OPENED' ? t('chat.opened_system') : msg.message}
                                         </span>
                                     </div>
                                 )
@@ -290,8 +309,41 @@ export default function ChatBox({
                         <div ref={bottomRef} className="pb-[120px]" />
                     </div>
 
-                    <div className="p-4 border-t pb-[120px] md:pb-4" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
-                        <div className="flex gap-2 p-1.5 rounded-[20px] border transition-colors" style={{ backgroundColor: 'var(--color-surface-elevated)', borderColor: 'var(--color-border)' }}>
+                    <div className="p-4 border-t pb-[120px] md:pb-4 relative" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+                        <div className="flex gap-2 p-1.5 rounded-[20px] border transition-colors relative" style={{ backgroundColor: 'var(--color-surface-elevated)', borderColor: 'var(--color-border)' }}>
+                            {/* Plus button for sponsor menu */}
+                            {userType === 'audience' && onSponsor && onWatchAdSponsor && (
+                                <div className="relative">
+                                    <button
+                                        onClick={() => setShowSponsorMenu(!showSponsorMenu)}
+                                        className="p-2.5 rounded-2xl transition shadow-lg hover:bg-foreground/10"
+                                        style={{ color: 'var(--color-text-muted)' }}
+                                    >
+                                        <Plus className="w-4 h-4" />
+                                    </button>
+                                    
+                                    {/* Sponsor menu */}
+                                    {showSponsorMenu && (
+                                        <div className="absolute bottom-full left-0 mb-2 bg-background border border-border rounded-2xl shadow-2xl p-2 flex flex-col gap-2 min-w-[200px] z-50">
+                                            <button
+                                                onClick={() => { onSponsor(100); setShowSponsorMenu(false); }}
+                                                disabled={isSponsoring || isSponsoring}
+                                                className="flex items-center gap-2 px-4 py-3 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 font-black text-xs uppercase tracking-widest transition-all border border-amber-500/30 disabled:opacity-50"
+                                            >
+                                                <Heart className="w-4 h-4 fill-current" /> {t('live.sponsor_btn')} (100P)
+                                            </button>
+                                            <button
+                                                onClick={() => { onWatchAdSponsor(); setShowSponsorMenu(false); }}
+                                                disabled={isSponsoring}
+                                                className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 font-black text-xs uppercase tracking-widest transition-all border border-emerald-500/30 disabled:opacity-50"
+                                            >
+                                                <Tv className="w-4 h-4 fill-current" /> {t('live.sponsor_ad_btn')}
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                            
                             <input
                                 type="text"
                                 value={currentMessage}

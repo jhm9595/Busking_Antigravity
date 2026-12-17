@@ -221,7 +221,7 @@ async function generateData() {
           id: s.id,
           stageName: s.stageName,
           bio: s.bio,
-          qrCodePattern: `https://busking.minibig.pw/singer/${s.id}`,
+          qrCodePattern: `https://minimic.minibig.pw/singer/${s.id}`,
           socialLinks: "",
           isVerified: true,
           fanCount: Math.floor(Math.random() * 400) + 50,

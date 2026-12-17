@@ -1,39 +1,34 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
-import { X, Zap, Star, Trophy, Crown, Check, Coins, CreditCard, MessageCircle, ChevronRight, Tv } from 'lucide-react'
+import React, { useState } from 'react'
+import { X, Zap, Star, Trophy, Crown, Check, Coins, ChevronRight } from 'lucide-react'
 import { useLanguage } from '@/contexts/LanguageContext'
-import Script from 'next/script'
 
-interface PointPackage {
-    id: string
-    points: number
-    bonus: number
-    price: number
-    label: string
-    icon: React.ElementType
-    color: string
+import { POINT_PACKAGES, type PointPackageDefinition } from '@/lib/point-packages'
+
+// Presentation only. Price and points are defined in point-packages.ts and
+// re-validated on the server when the order is created.
+const PACKAGE_STYLE: Record<PointPackageDefinition['id'], { icon: React.ElementType; color: string }> = {
+    starter: { icon: Zap, color: 'from-blue-500 to-indigo-500' },
+    bronze: { icon: Star, color: 'from-amber-600 to-orange-700' },
+    silver: { icon: Trophy, color: 'from-slate-300 to-slate-500' },
+    gold: { icon: Crown, color: 'from-yellow-400 via-amber-500 to-yellow-600' },
 }
 
+const packages = POINT_PACKAGES.map((pkg) => ({ ...pkg, ...PACKAGE_STYLE[pkg.id] }))
+
 interface PointChargeModalProps {
-    userId: string
+    /** Kept for callers; the server charges the signed-in user regardless of this value. */
+    userId?: string
     isOpen: boolean
     onClose: () => void
     onSuccess: (newPoints: number) => void
 }
 
-export default function PointChargeModal({ userId, isOpen, onClose, onSuccess }: PointChargeModalProps) {
+export default function PointChargeModal({ isOpen, onClose }: PointChargeModalProps) {
     const { t } = useLanguage()
     const [selectedPackage, setSelectedPackage] = useState<string>('silver')
-    const [paymentMethod, setPaymentMethod] = useState<'kakao' | 'stripe'>('kakao')
     const [isSubmitting, setIsSubmitting] = useState(false)
-
-    const packages: PointPackage[] = [
-        { id: 'starter', points: 1000, bonus: 0, price: 1100, label: 'Starter', icon: Zap, color: 'from-blue-500 to-indigo-500' },
-        { id: 'bronze', points: 5000, bonus: 250, price: 5500, label: 'Bronze', icon: Star, color: 'from-amber-600 to-orange-700' },
-        { id: 'silver', points: 10000, bonus: 1500, price: 11000, label: 'Silver', icon: Trophy, color: 'from-slate-300 to-slate-500' },
-        { id: 'gold', points: 30000, bonus: 6000, price: 33000, label: 'Gold', icon: Crown, color: 'from-yellow-400 via-amber-500 to-yellow-600' }
-    ]
 
     const handleCharge = async () => {
         const pkg = packages.find(p => p.id === selectedPackage)
@@ -41,158 +36,25 @@ export default function PointChargeModal({ userId, isOpen, onClose, onSuccess }:
 
         setIsSubmitting(true)
         try {
-            if (paymentMethod === 'kakao') {
-                await handleKakaoPay(pkg)
-            } else {
-                handleStripePay(pkg)
-            }
+            const res = await fetch('/api/payment/kakao/ready', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ packageId: pkg.id, returnUrl: window.location.href })
+            })
+            const data = await res.json().catch(() => ({}))
+
+            const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+            const redirectUrl = isMobile ? data.next_redirect_mobile_url : data.next_redirect_pc_url
+            if (!res.ok || !redirectUrl) throw new Error(data.error || 'PAYMENT_READY_FAILED')
+
+            // Hand over to Kakao Pay; the approve route credits the points and sends the user back
+            window.location.href = redirectUrl
         } catch (error) {
             console.error('Payment initiation failed:', error)
             alert(t('common.payment_ready_failed'))
             setIsSubmitting(false)
         }
     }
-
-    const handleKakaoPay = async (pkg: PointPackage) => {
-        try {
-            // Capture current page URL for redirect after payment
-            const returnUrl = window.location.href
-            
-            const res = await fetch('/api/payment/kakao/ready', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    userId,
-                    points: pkg.points + pkg.bonus,
-                    amount: pkg.price,
-                    packageName: pkg.label,
-                    returnUrl
-                })
-            })
-
-            const data = await res.json()
-            
-            if (res.ok && (data.next_redirect_pc_url || data.next_redirect_mobile_url)) {
-                // Check if in mock mode
-                if (data._mock) {
-                    console.log('Running in MOCK payment mode')
-                }
-                
-                // Determine if mobile or PC
-                const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
-                const redirectUrl = isMobile ? data.next_redirect_mobile_url : data.next_redirect_pc_url
-                
-                // Redirect user to Kakao Pay payment page
-                if (redirectUrl) {
-                    window.location.href = redirectUrl
-                } else {
-                    throw new Error('No redirect URL provided')
-                }
-            } else {
-                // Show more detailed error for debugging
-                const errorMsg = data.error || 'Failed to prepare Kakao Pay'
-                const hint = data.hint ? `\n\nHint: ${data.hint}` : ''
-                const debug = data.debug ? `\n\nDebug: ${JSON.stringify(data.debug, null, 2)}` : ''
-                console.error('Kakao Pay Error Details:', data)
-                
-                // Show detailed error to user
-                alert(`${errorMsg}${hint}${debug}`)
-                throw new Error(errorMsg)
-            }
-        } catch (error: any) {
-            console.error('Kakao Pay Error:', error)
-            // Don't show generic error, show the actual error message
-            alert(error.message || t('common.payment_ready_failed'))
-            setIsSubmitting(false)
-        }
-    }
-
-    const handleStripePay = async (pkg: PointPackage) => {
-        // Implementation for Stripe Checkout or Payment Element
-        // For now, let's use the local mock charge via API route
-        try {
-            const res = await fetch('/api/points', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    action: 'charge',
-                    userId,
-                    amount: pkg.points + pkg.bonus
-                })
-            })
-            
-            const data = await res.json()
-            
-            if (data.success) {
-                alert(`[Stripe Mock] ${t('common.charge_success')}`)
-                onSuccess(data.points)
-                onClose()
-            } else {
-                alert(data.error || 'Failed to charge points')
-            }
-        } catch (error) {
-            console.error('Stripe pay error:', error)
-            alert('Payment failed')
-        }
-        setIsSubmitting(false)
-    }
-
-    /* handleWatchAd temporarily disabled - will be implemented after AdSense approval
-    const handleWatchAd = async () => {
-        if (isSubmitting) return
-        setIsSubmitting(true)
-        
-        try {
-            // 1. Check if user can watch ad (cooldown/quota check)
-            const checkRes = await fetch(`/api/ad/check?userId=${userId}`)
-            const checkData = await checkRes.json()
-            
-            if (!checkData.allowed) {
-                // Show cooldown/quota message
-                let message = ''
-                if (checkData.remaining.cooldownMinutes > 0) {
-                    message = `광고를 다시 시청하려면 ${checkData.remaining.cooldownMinutes}분 후에 이용해주세요.`
-                } else if (checkData.remaining.thisHour === 0) {
-                    message = '1시간 내 광고 시청 횟수 제한을 초과했습니다.'
-                } else if (checkData.remaining.today === 0) {
-                    message = '오늘 광고 시청 횟수 제한을 초과했습니다.'
-                } else {
-                    message = '광고 시청이 불가능합니다.'
-                }
-                alert(message)
-                setIsSubmitting(false)
-                return
-            }
-
-            // 2. Award points directly (ad modal removed until AdSense approval)
-            // Record ad completion and award points via backend
-            const completeRes = await fetch('/api/ad/complete', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ 
-                    userId, 
-                    adProvider: 'mock', // Will be replaced with 'admob' or 'adsense' after approval
-                    status: 'completed'
-                })
-            })
-            
-            const result = await completeRes.json()
-            
-            if (result.success) {
-                    alert(result.message || `+${result.rewardPoints}포인트가 지급되었습니다!`)
-                    onSuccess(result.points)
-                } else {
-                    alert(result.message || '포인트 지급에 실패했습니다.')
-                }
-            }
-        } catch (error) {
-            console.error('Ad watch error:', error)
-            alert('광고 시청 중 오류가 발생했습니다.')
-        } finally {
-            setIsSubmitting(false)
-        }
-    }
-    */
 
     if (!isOpen) return null
 
@@ -268,68 +130,6 @@ export default function PointChargeModal({ userId, isOpen, onClose, onSuccess }:
                                 </button>
                             ))}
                         </div>
-
-                        {/* 2. Payment Method Selection */}
-                        <div className="space-y-2 md:space-y-3">
-                            <h3 className="text-[10px] md:text-xs font-black text-[var(--color-text-muted)] uppercase tracking-[0.2em] italic px-2">
-                                {t('common.payment_method')}
-                            </h3>
-                            <div className="grid grid-cols-2 gap-2 md:gap-3">
-                                <button
-                                    onClick={() => setPaymentMethod('kakao')}
-                                    className={`flex items-center justify-center gap-2 p-3.5 min-h-[48px] rounded-2xl border-2 transition-all ${
-                                        paymentMethod === 'kakao'
-                                        ? 'text-black shadow-xl scale-[1.02]'
-                                        : 'text-[var(--color-text-muted)] hover:border-[var(--color-text-muted)]'
-                                    }`}
-                                    style={{
-                                        backgroundColor: paymentMethod === 'kakao' ? '#FEE500' : 'var(--color-surface-overlay)',
-                                        borderColor: paymentMethod === 'kakao' ? 'var(--color-primary)' : 'var(--color-border)'
-                                    }}
-                                >
-                                    <MessageCircle className="w-4 h-4 md:w-5 md:h-5 fill-current" />
-                                    <span className="text-[10px] md:text-xs font-black uppercase tracking-widest">{t('common.payment_kakao')}</span>
-                                </button>
-                                <button
-                                    onClick={() => setPaymentMethod('stripe')}
-                                    className={`flex items-center justify-center gap-2 p-3.5 min-h-[48px] rounded-2xl border-2 transition-all ${
-                                        paymentMethod === 'stripe'
-                                        ? 'text-white shadow-xl scale-[1.02]'
-                                        : 'text-[var(--color-text-muted)] hover:border-[var(--color-text-muted)]'
-                                    }`}
-                                    style={{
-                                        backgroundColor: paymentMethod === 'stripe' ? '#635BFF' : 'var(--color-surface-overlay)',
-                                        borderColor: paymentMethod === 'stripe' ? 'var(--color-primary)' : 'var(--color-border)'
-                                    }}
-                                >
-                                    <CreditCard className="w-4 h-4 md:w-5 md:h-5" />
-                                    <span className="text-[10px] md:text-xs font-black uppercase tracking-widest">{t('common.payment_stripe')}</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* 3. Watch Ad Option - Temporarily disabled for AdSense approval
-                        <div className="space-y-2 md:space-y-3">
-                            <h3 className="text-[10px] md:text-xs font-black text-[var(--color-text-muted)] uppercase tracking-[0.2em] italic px-2">
-                                {t('common.free_points')}
-                            </h3>
-                            <button
-                                onClick={handleWatchAd}
-                                disabled={isSubmitting}
-                                className={`w-full flex items-center justify-center gap-2 p-3.5 min-h-[48px] rounded-2xl border-2 transition-all ${
-                                    isSubmitting ? 'opacity-50 cursor-not-allowed' : ''
-                                }`}
-                                style={{
-                                    backgroundColor: 'var(--color-accent)',
-                                    borderColor: 'var(--color-border)',
-                                    color: 'var(--color-primary)'
-                                }}
-                            >
-                                <Tv className="w-4 h-4 md:w-5 md:h-5" />
-                                <span className="text-[10px] md:text-xs font-black uppercase tracking-widest">{t('common.watch_ad')}</span>
-                            </button>
-                        </div>
-                        */}
                     </main>
 
                     <footer className="p-4 md:p-8 relative z-10 shrink-0" style={{ backgroundColor: 'var(--color-surface-elevated)', borderColor: 'var(--color-border)', borderTopWidth: '1px', borderTopStyle: 'solid' }}>
@@ -351,7 +151,7 @@ export default function PointChargeModal({ userId, isOpen, onClose, onSuccess }:
                             )}
                         </button>
                         <p className="mt-2 md:mt-3 text-center text-[9px] md:text-xs text-[var(--color-text-secondary)] font-bold uppercase tracking-widest italic opacity-50">
-                            Secure Encrypted Payment via {paymentMethod === 'kakao' ? 'Kakao Pay' : 'Stripe'}
+                            Secure Encrypted Payment via Kakao Pay
                         </p>
                         </footer>                </div>
             </div>

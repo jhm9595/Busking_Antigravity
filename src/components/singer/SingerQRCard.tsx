@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useRef } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { QrCode, X, User, Edit, Save, Copy, Download, ExternalLink, LoaderCircle, Music, Video } from 'lucide-react'
 import { FaFacebook, FaYoutube, FaInstagram, FaSoundcloud, FaTiktok } from 'react-icons/fa'
@@ -12,7 +12,7 @@ interface SingerQRCardProps {
     singerId: string
     displayId: string
     nickname?: string
-    avatarUrl?: string
+    avatarUrl?: string | null
     qrValue: string
     socialLinks?: {
         instagram?: string
@@ -22,10 +22,10 @@ interface SingerQRCardProps {
         soundcloud?: string
         twitter?: string
     }
-    bio?: string
-    hairColor?: string
-    topColor?: string
-    bottomColor?: string
+    bio?: string | null
+    hairColor?: string | null
+    topColor?: string | null
+    bottomColor?: string | null
     onUpdate?: () => void
 }
 
@@ -68,6 +68,86 @@ export default function SingerQRCard({ singerId, displayId, nickname, avatarUrl,
     // Refs for QR download
     const qrRef = useRef<SVGSVGElement>(null)
 
+    const [logoData, setLogoData] = useState<{ url: string; aspect: number } | null>(null)
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return
+        const canvas = document.createElement('canvas')
+        const displayIdWithAt = displayId.startsWith('@') ? displayId : `@${displayId}`
+        
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return
+        
+        ctx.font = 'bold 24px Inter, system-ui, sans-serif'
+        const textMetrics = ctx.measureText(displayIdWithAt)
+        const paddingX = 18
+        const paddingY = 10
+        const textWidth = Math.ceil(textMetrics.width)
+        const textHeight = 20
+        
+        canvas.width = textWidth + paddingX * 2
+        canvas.height = textHeight + paddingY * 2
+        
+        const ctx2 = canvas.getContext('2d')
+        if (!ctx2) return
+        
+        // Draw premium background pill
+        const gradient = ctx2.createLinearGradient(0, 0, canvas.width, 0)
+        gradient.addColorStop(0, '#6366f1') // Indigo-500
+        gradient.addColorStop(1, '#a855f7') // Purple-500
+        
+        ctx2.fillStyle = gradient
+        ctx2.beginPath()
+        if (typeof ctx2.roundRect === 'function') {
+            ctx2.roundRect(0, 0, canvas.width, canvas.height, canvas.height / 2)
+        } else {
+            const radius = canvas.height / 2
+            ctx2.moveTo(radius, 0)
+            ctx2.lineTo(canvas.width - radius, 0)
+            ctx2.quadraticCurveTo(canvas.width, 0, canvas.width, radius)
+            ctx2.lineTo(canvas.width, canvas.height - radius)
+            ctx2.quadraticCurveTo(canvas.width, canvas.height, canvas.width - radius, canvas.height)
+            ctx2.lineTo(radius, canvas.height)
+            ctx2.quadraticCurveTo(0, canvas.height, 0, canvas.height - radius)
+            ctx2.lineTo(0, radius)
+            ctx2.quadraticCurveTo(0, 0, radius, 0)
+        }
+        ctx2.fill()
+        
+        // White border
+        ctx2.strokeStyle = '#ffffff'
+        ctx2.lineWidth = 3
+        ctx2.stroke()
+        
+        // Text
+        ctx2.fillStyle = '#ffffff'
+        ctx2.font = 'bold 20px Inter, system-ui, sans-serif'
+        ctx2.textAlign = 'center'
+        ctx2.textBaseline = 'middle'
+        ctx2.fillText(displayIdWithAt, canvas.width / 2, canvas.height / 2)
+        
+        setLogoData({
+            url: canvas.toDataURL(),
+            aspect: canvas.width / canvas.height
+        })
+    }, [displayId])
+
+    const getLogoSettings = (qrSize: number) => {
+        if (!logoData) return undefined
+        const height = qrSize * 0.16
+        let width = height * logoData.aspect
+        const maxWidth = qrSize * 0.42
+        if (width > maxWidth) {
+            width = maxWidth
+        }
+        return {
+            src: logoData.url,
+            height: height,
+            width: width,
+            excavate: true,
+        }
+    }
+
     const handleSaveImage = () => {
         const svg = document.getElementById('singer-qr-code')
         if (!svg) return
@@ -90,7 +170,7 @@ export default function SingerQRCard({ singerId, displayId, nickname, avatarUrl,
                 downloadLink.click()
             }
         }
-        img.src = 'data:image/svg+xml;base64,' + btoa(svgData)
+        img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)))
     }
 
     const handleCopyUrl = () => {
@@ -234,7 +314,8 @@ export default function SingerQRCard({ singerId, displayId, nickname, avatarUrl,
                         <QRCodeSVG
                             value={qrValue}
                             size={120}
-                            level="L"
+                            level="H"
+                            imageSettings={getLogoSettings(120)}
                         />
                     </div>
                     <div className="absolute inset-0 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity rounded-lg" style={{ backgroundColor: 'var(--color-primary)', opacity: 0.1 }}>
@@ -283,6 +364,7 @@ export default function SingerQRCard({ singerId, displayId, nickname, avatarUrl,
                                     size={220}
                                     level="H"
                                     includeMargin={true}
+                                    imageSettings={getLogoSettings(220)}
                                 />
                             ) : (
                                 <div className="w-[220px] h-[220px] flex items-center justify-center rounded-lg" style={{ backgroundColor: 'var(--color-surface)', color: 'var(--color-text-muted)' }}>
@@ -479,17 +561,23 @@ export default function SingerQRCard({ singerId, displayId, nickname, avatarUrl,
 
                     <div className="flex flex-col items-center justify-center w-full h-full p-6">
                         <div className="bg-white p-4 rounded-xl">
-                            <QRCodeSVG
-                                value={qrValue}
-                                size={Math.min(
+                            {(() => {
+                                const fsSize = Math.min(
                                     typeof window !== 'undefined' ? window.innerWidth - 48 : 400,
                                     typeof window !== 'undefined' ? window.innerHeight - 140 : 400,
                                     600
-                                )}
-                                level="H"
-                                includeMargin={true}
-                                style={{ width: '100%', height: 'auto', maxWidth: 600 }}
-                            />
+                                );
+                                return (
+                                    <QRCodeSVG
+                                        value={qrValue}
+                                        size={fsSize}
+                                        level="H"
+                                        includeMargin={true}
+                                        imageSettings={getLogoSettings(fsSize)}
+                                        style={{ width: '100%', height: 'auto', maxWidth: 600 }}
+                                    />
+                                );
+                            })()}
                         </div>
                         <div className="mt-6 text-center">
                             <h2 className="text-2xl font-bold text-foreground">{nickname || displayId}</h2>

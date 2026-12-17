@@ -76,7 +76,7 @@ jobs:
             echo "- Antigravity: 실제 사이트 QA ( staging/production validation )"
             echo
             echo "### Required Reading"
-            echo "1. \`AGENTS.md\`"
+            echo "1. \`docs/README.md\`"
             echo "2. This report"
             echo "3. Relevant PR comments"
             echo "4. Changed files"
@@ -93,7 +93,11 @@ jobs:
             echo
             echo "### Standard Template"
             echo '```md'
-            cat docs/handoff-template.md
+            if [[ -f docs/handoff-template.md ]]; then
+              cat docs/handoff-template.md
+            else
+              echo "(docs/handoff-template.md not found)"
+            fi
             echo '```'
           } > tmp/ai-handoff/report.md
 

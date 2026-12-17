@@ -6,7 +6,7 @@ import { useLanguage } from '@/contexts/LanguageContext'
 
 export default function BookingRequestsList({ userId }: { userId: string }) {
     const { t } = useLanguage()
-    const [requests, setRequests] = useState<any[]>([])
+    const [requests, setRequests] = useState<Awaited<ReturnType<typeof getBookingRequests>>>([])
     const [isLoading, setIsLoading] = useState(true)
 
     const fetchRequests = async () => {
@@ -111,7 +111,7 @@ export default function BookingRequestsList({ userId }: { userId: string }) {
                                     <div className="pt-2 border-t border-border">
                                         <span className="text-[9px] font-black text-muted-foreground uppercase tracking-widest italic mb-1 block">Message</span>
                                         <p className="text-xs text-muted-foreground leading-relaxed italic font-medium">
-                                            "{req.message}"
+                                            &quot;{req.message}&quot;
                                         </p>
                                     </div>
                                 )}

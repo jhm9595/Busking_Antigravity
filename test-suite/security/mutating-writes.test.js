@@ -41,7 +41,10 @@ function checkPerformanceOwnerGuard(source) {
   }
 }
 
-function checkSongRequestUsesServerIdentity(source) {
+// Policy (2026-12): audience song requests are open to guests by design.
+// A signed-in requester is still named from their own profile; a guest name
+// is accepted only when there is no session, and it is length-limited.
+function checkSongRequestUsesServerIdentity(source, routeSource) {
   const startMarker = 'export async function createSongRequest'
   const endMarker = 'export async function acceptSongRequest'
   const start = source.indexOf(startMarker)
@@ -49,30 +52,27 @@ function checkSongRequestUsesServerIdentity(source) {
   const createSongRequestSource = start === -1 ? '' : source.slice(start, end === -1 ? source.length : end)
 
   const hasFunction = createSongRequestSource.includes(startMarker)
-  const hasAuthGuard = createSongRequestSource.includes('const access = await requireAuthenticatedWrite()')
-  const hasActorGuard = createSongRequestSource.includes('!access.allowed || !access.actorUserId')
-  const looksUpRequesterProfile = createSongRequestSource.includes('const requesterProfile = await prisma.profile.findUnique({')
-  const derivesRequesterNameFromProfile = createSongRequestSource.includes('requesterName: requesterProfile?.nickname || access.actorUserId')
+  const serviceDerivesActor = createSongRequestSource.includes('const actorUserId = await getActorUserId()')
+  const serviceUsesProfileForSignedIn = createSongRequestSource.includes('if (actorUserId) {') &&
+    createSongRequestSource.includes('prisma.profile.findUnique({ where: { id: actorUserId }')
+  const serviceLimitsGuestName = createSongRequestSource.includes('cleanText(data.requesterName, 40)')
   const doesNotTrustBodyRequesterName = !createSongRequestSource.includes('requesterName: data.requesterName')
-  const doesNotAcceptRequesterNameInput = !createSongRequestSource.includes('requesterName: string')
+  const routeDerivesActor = routeSource.includes('const { userId } = await auth()') &&
+    routeSource.includes('prisma.profile.findUnique({ where: { id: userId }')
+  const routeLimitsGuestName = routeSource.includes('text(body.requesterName, 40)')
+  const routeDoesNotTrustBodyName = !routeSource.includes('requesterName: body.requesterName')
 
-  return {
-    pass:
-      hasFunction &&
-      hasAuthGuard &&
-      hasActorGuard &&
-      looksUpRequesterProfile &&
-      derivesRequesterNameFromProfile &&
-      doesNotTrustBodyRequesterName &&
-      doesNotAcceptRequesterNameInput,
+  const checks = {
     hasFunction,
-    hasAuthGuard,
-    hasActorGuard,
-    looksUpRequesterProfile,
-    derivesRequesterNameFromProfile,
+    serviceDerivesActor,
+    serviceUsesProfileForSignedIn,
+    serviceLimitsGuestName,
     doesNotTrustBodyRequesterName,
-    doesNotAcceptRequesterNameInput
+    routeDerivesActor,
+    routeLimitsGuestName,
+    routeDoesNotTrustBodyName
   }
+  return { pass: Object.values(checks).every(Boolean), ...checks }
 }
 
 function runCase(caseName, evaluateTrustBoundary, accessReason, fileChecks) {
@@ -120,23 +120,24 @@ function runCase(caseName, evaluateTrustBoundary, accessReason, fileChecks) {
       ownerRequired: false
     })
 
-    const songRequestRouteHas401 = fileChecks.songRequestRoute.includes("status: access.statusCode")
-    const bookingRouteHas401 = fileChecks.bookingRoute.includes("status: access.statusCode")
+    // Guest song requests/booking are open by design; these signed-in-only writes must answer 401
+    const songsRouteHas401 = fileChecks.songsRoute.includes("status: access.statusCode")
+    const adCompleteRouteHas401 = fileChecks.adCompleteRoute.includes("status: access.statusCode")
 
     const pass =
       decision.allowed === false &&
       decision.statusCode === 401 &&
       decision.reason === accessReason.REJECT_UNAUTHENTICATED &&
-      songRequestRouteHas401 &&
-      bookingRouteHas401
+      songsRouteHas401 &&
+      adCompleteRouteHas401
 
     return {
       pass,
-      expected: 'unauthenticated writes are rejected with 401',
+      expected: 'unauthenticated writes to signed-in-only routes are rejected with 401',
       result: {
         decision,
-        songRequestRouteHas401,
-        bookingRouteHas401
+        songsRouteHas401,
+        adCompleteRouteHas401
       }
     }
   }
@@ -172,7 +173,7 @@ function runCase(caseName, evaluateTrustBoundary, accessReason, fileChecks) {
 
     return {
       pass: songRequestIdentity.pass,
-      expected: 'createSongRequest derives requester identity from Clerk-authenticated actor',
+      expected: 'song requests: signed-in name from profile, guest name length-limited and only without a session',
       result: songRequestIdentity
     }
   }
@@ -206,14 +207,18 @@ async function main() {
   const singerServiceSource = fs.readFileSync(path.resolve(process.cwd(), 'src/services/singer.ts'), 'utf8')
   const songRequestRouteSource = fs.readFileSync(path.resolve(process.cwd(), 'src/app/api/song-requests/route.ts'), 'utf8')
   const bookingRouteSource = fs.readFileSync(path.resolve(process.cwd(), 'src/app/api/booking/route.ts'), 'utf8')
+  const songsRouteSource = fs.readFileSync(path.resolve(process.cwd(), 'src/app/api/songs/route.ts'), 'utf8')
+  const adCompleteRouteSource = fs.readFileSync(path.resolve(process.cwd(), 'src/app/api/ad/complete/route.ts'), 'utf8')
 
   const fileChecks = {
     followRoute: checkFollowRouteUsesServerIdentity(followRouteSource),
     performanceOwnerGuard: checkPerformanceOwnerGuard(singerServiceSource),
-    songRequestIdentity: checkSongRequestUsesServerIdentity(singerServiceSource),
+    songRequestIdentity: checkSongRequestUsesServerIdentity(singerServiceSource, songRequestRouteSource),
     singerService: singerServiceSource,
     songRequestRoute: songRequestRouteSource,
-    bookingRoute: bookingRouteSource
+    bookingRoute: bookingRouteSource,
+    songsRoute: songsRouteSource,
+    adCompleteRoute: adCompleteRouteSource
   }
 
   const execution = runCase(caseName, evaluateTrustBoundary, accessReason, fileChecks)

@@ -7,6 +7,7 @@ import DateTimePicker from '@/components/common/DateTimePicker'
 import styles from '@/styles/singer/PerformanceForm.module.css'
 import { updatePerformance } from '@/services/singer'
 import { useLanguage } from '@/contexts/LanguageContext'
+import type { SingerPerformance } from '@/hooks/useSingerResources'
 
 const MapPicker = dynamic(() => import('@/components/common/MapPicker'), {
     loading: () => <div className="h-[300px] w-full animate-pulse flex items-center justify-center" style={{ backgroundColor: 'var(--color-surface)', color: 'var(--color-text-muted)' }}>Loading Map...</div>,
@@ -14,7 +15,7 @@ const MapPicker = dynamic(() => import('@/components/common/MapPicker'), {
 })
 
 interface EditPerformanceModalProps {
-    performance: any
+    performance: SingerPerformance
     onClose: () => void
     onSuccess: () => void
 }
@@ -90,9 +91,9 @@ export default function EditPerformanceModal({ performance, onClose, onSuccess }
             } else {
                 alert(t('performance.form.error_submit'))
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('Failed to update performance:', error)
-            alert(`${t('performance.form.error_submit')}\nError: ${error.message}`)
+            alert(`${t('performance.form.error_submit')}\nError: ${error instanceof Error ? error.message : String(error)}`)
         } finally {
             setIsSubmitting(false)
         }

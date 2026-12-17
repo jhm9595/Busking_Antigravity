@@ -14,17 +14,26 @@ import {
     createSongRequest,
     updateSongStatus,
     getUserPoints,
-    usePointsForChat,
+    spendPointsForChat,
     togglePerformanceChat,
-    chargePoints
+    createRealtimeOwnerControlToken
 } from '@/services/singer'
+import { getRealtimeServerUrl } from '@/lib/realtime-url'
 import { Music, Clock, MessageCircle, X, Check, Plus, List, GripVertical, Search, MessageSquare, User as UserIcon, Trash2, LayoutDashboard, LogOut, Play, RotateCcw, MessageSquarePlus, Coins } from 'lucide-react'
 import { useLanguage } from '@/contexts/LanguageContext'
 import ChatBox from '@/components/chat/ChatBox'
 import ConfirmationModal from '@/components/common/ConfirmationModal'
-import io from 'socket.io-client'
+import io, { type Socket } from 'socket.io-client'
+import type { ChatMessage } from '@/utils/chatDownload'
 import { Group as PanelGroup, Panel, Separator as PanelResizeHandle } from 'react-resizable-panels'
 import { getEffectiveStatus } from '@/utils/performance'
+
+type PerformanceData = NonNullable<Awaited<ReturnType<typeof getPerformanceById>>>
+type SongRequestItem = Awaited<ReturnType<typeof getPerformanceRequests>>[number]
+type RepertoireSong = Awaited<ReturnType<typeof getSongs>>[number]
+// A song that was just added optimistically has no setlist order yet
+type LiveSong = RepertoireSong & { status: string; order?: number }
+type LivePerformance = Omit<PerformanceData, 'songs'> & { songs: LiveSong[] }
 
 function LivePerformanceContent() {
     const { t } = useLanguage()
@@ -32,9 +41,9 @@ function LivePerformanceContent() {
     const searchParams = useSearchParams()
     const performanceId = searchParams.get('performanceId')
 
-    const [performance, setPerformance] = useState<any>(null)
-    const [requests, setRequests] = useState<any[]>([])
-    const [allSongs, setAllSongs] = useState<any[]>([])
+    const [performance, setPerformance] = useState<LivePerformance | null>(null)
+    const [requests, setRequests] = useState<SongRequestItem[]>([])
+    const [allSongs, setAllSongs] = useState<RepertoireSong[]>([])
     const [fetchError, setFetchError] = useState<string | null>(null)
     const [loading, setLoading] = useState(true)
     const [activeTab, setActiveTab] = useState<'setlist' | 'requests' | 'chat'>('setlist')
@@ -46,7 +55,17 @@ function LivePerformanceContent() {
     const [manualSongTitle, setManualSongTitle] = useState('')
     const [manualSongArtist, setManualSongArtist] = useState('')
     const [chatStatus, setChatStatus] = useState<'open' | 'closed'>('closed')
-    const socketRef = useRef<any>(null)
+    const socketRef = useRef<Socket | null>(null)
+    // Signed proof (issued by the server for the performance owner) that lets this
+    // socket run owner-only realtime actions.
+    const controlTokenRef = useRef<string | null>(null)
+    const [controlToken, setControlToken] = useState<string | null>(null)
+
+    const emitOwnerControlEvent = useCallback((event: string, payload: Record<string, unknown> = {}) => {
+        const token = controlTokenRef.current
+        if (!socketRef.current || !performanceId) return
+        socketRef.current.emit(event, { performanceId, ...payload, controlToken: token })
+    }, [performanceId])
     const [isAlertSent, setIsAlertSent] = useState(false)
     const [canOpenChat, setCanOpenChat] = useState(false)
     const [confirmModal, setConfirmModal] = useState({ isOpen: false, title: '', message: '', onConfirm: () => { } })
@@ -56,10 +75,18 @@ function LivePerformanceContent() {
     const [isRefreshingRequests, setIsRefreshingRequests] = useState(false)
     const [addingSongId, setAddingSongId] = useState<string | null>(null)
     const [realtimeStatus, setRealtimeStatus] = useState<'connecting' | 'connected' | 'error'>('connecting')
-    const [socket, setSocket] = useState<any>(null)
+    const [socket, setSocket] = useState<Socket | null>(null)
     const [isMobile, setIsMobile] = useState(false)
     const [userPoints, setUserPoints] = useState(0)
     const [isEnablingChat, setIsEnablingChat] = useState(false)
+    const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
+    const chatMessagesRef = useRef<ChatMessage[]>([])
+    const [showEndModal, setShowEndModal] = useState(false)
+
+    const handleMessagesChange = useCallback((messages: ChatMessage[]) => {
+        setChatMessages(messages)
+        chatMessagesRef.current = messages
+    }, [])
 
     // Fetch user points
     useEffect(() => {
@@ -80,7 +107,7 @@ function LivePerformanceContent() {
         try {
             let success = false
             if (usePoints) {
-                const res = await usePointsForChat(performance.singerId, performance.id)
+                const res = await spendPointsForChat(performance.singerId, performance.id)
                 success = res.success
             } else {
                 const res = await togglePerformanceChat(performance.id, true)
@@ -89,9 +116,7 @@ function LivePerformanceContent() {
 
             if (success) {
                 // Authoritative signal to socket server to open chat and update Redis
-                if (socketRef.current) {
-                    socketRef.current.emit('open_chat', { performanceId: performance.id })
-                }
+                emitOwnerControlEvent('open_chat')
                 if (usePoints) {
                     const newPoints = await getUserPoints(performance.singerId)
                     setUserPoints(newPoints)
@@ -123,7 +148,7 @@ function LivePerformanceContent() {
             if (!perfData) return
 
             if (perfData.songs) {
-                perfData.songs = perfData.songs.map((song: any) => {
+                perfData.songs = perfData.songs.map((song) => {
                     const os = optimisticStatusRef.current[song.id]
                     return os ? { ...song, status: os } : song
                 })
@@ -139,9 +164,9 @@ function LivePerformanceContent() {
                 const songs = await getSongs(perfData.singerId)
                 setAllSongs(songs)
             }
-        } catch (err: any) {
+        } catch (err) {
             console.error(err)
-            setFetchError(err.message || 'Unknown error')
+            setFetchError((err instanceof Error && err.message) || 'Unknown error')
         }
     }, [performanceId, router])
 
@@ -165,47 +190,52 @@ function LivePerformanceContent() {
     }, [performanceId, router, refreshData])
 
     useEffect(() => {
-        let url = process.env.NEXT_PUBLIC_REALTIME_SERVER_URL
-        
-        // Fallback logic including the specific production chat server URL
-        if (typeof window !== 'undefined') {
-            const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-            const prodUrl = 'https://busking-chat-server-678912953258.us-central1.run.app';
-            
-            if (!url) {
-                // If no env var, use localhost:4000 for local development, and the specific prod URL for production
-                url = isLocal ? 'http://localhost:4000' : prodUrl;
-            } else if (url.includes('localhost') && !isLocal) {
-                // If set to localhost in env but we are in prod, swap to prod URL
-                url = prodUrl;
-            }
-        }
-
+        const url = getRealtimeServerUrl()
         if (!url || !performanceId) return
-        if (!socketRef.current) {
-            const s = io(url, { reconnectionAttempts: 5, reconnectionDelay: 3000 })
-            s.on('connect', () => {
+
+        let cancelled = false
+        let s: ReturnType<typeof io> | null = null
+
+        const connect = async () => {
+            // Ask the server for the owner control token before joining the room
+            const res = await createRealtimeOwnerControlToken(performanceId)
+            if (cancelled) return
+            const token = res.success ? res.token : null
+            if (!token) console.error('Could not obtain realtime owner token:', res.success ? 'empty' : res.error)
+            controlTokenRef.current = token
+            setControlToken(token)
+
+            s = io(url, { reconnectionAttempts: 5, reconnectionDelay: 3000 })
+            const activeSocket = s
+            activeSocket.on('connect', () => {
                 setRealtimeStatus('connected')
-                setSocket(s)
-                s.emit('join_room', { performanceId, username: 'singer', userType: 'singer' })
+                setSocket(activeSocket)
+                activeSocket.emit('join_room', { performanceId, username: 'Singer', controlToken: token })
             })
-            s.on('disconnect', () => {
+            activeSocket.on('disconnect', () => {
                 setRealtimeStatus('error')
                 setSocket(null)
             })
-            s.on('connect_error', (err) => {
+            activeSocket.on('connect_error', (err) => {
                 console.error('Socket connection error:', err)
                 setRealtimeStatus('error')
                 setSocket(null)
             })
-            s.on('song_requested', () => { refreshRequests(); refreshData() })
-            s.on('chat_status', (data: any) => {
+            activeSocket.on('song_requested', () => { refreshRequests(); refreshData() })
+            activeSocket.on('chat_status', (data: 'open' | 'closed' | { status: 'open' | 'closed' }) => {
                 const status = typeof data === 'string' ? data : data.status
                 setChatStatus(status)
             })
-            socketRef.current = s
+            socketRef.current = activeSocket
         }
-        return () => { if (socketRef.current) { socketRef.current.disconnect(); socketRef.current = null; setSocket(null) } }
+        connect()
+
+        return () => {
+            cancelled = true
+            if (s) s.disconnect()
+            socketRef.current = null
+            setSocket(null)
+        }
     }, [performanceId, refreshRequests, refreshData])
 
     useEffect(() => {
@@ -223,7 +253,7 @@ function LivePerformanceContent() {
                 if ((start - now) <= 10 * 60 * 1000 || status === 'live') setCanOpenChat(true)
                 if (end && !isAlertSent && socketRef.current && chatStatus === 'open') {
                     if ((end - now) <= 5 * 60 * 1000) {
-                        socketRef.current.emit('system_alert', { performanceId: performance.id, message: t('live.ending_soon') })
+                        emitOwnerControlEvent('system_alert', { message: t('live.ending_soon') })
                         setIsAlertSent(true)
                     }
                 }
@@ -257,9 +287,14 @@ function LivePerformanceContent() {
             title: t('live.header.confirm_end'),
             message: t('live.header.confirm_end'),
             onConfirm: async () => {
-                if (socketRef.current) socketRef.current.emit('performance_ended', { performanceId })
+                emitOwnerControlEvent('performance_ended')
                 await updatePerformanceStatus(performanceId!, 'completed')
-                router.push('/singer/dashboard')
+                
+                if (performance?.chatEnabled) {
+                    setShowEndModal(true)
+                } else {
+                    router.push('/singer/dashboard')
+                }
             }
         })
     }
@@ -270,12 +305,11 @@ function LivePerformanceContent() {
         try {
             const req = requests.find(r => r.id === id)
             if (req && socketRef.current) {
-                socketRef.current.emit('system_alert', {
-                    performanceId: performance.id,
+                emitOwnerControlEvent('system_alert', {
                     message: t('live.requests.accepted_alert').replace('{title}', req.title).replace('{artist}', req.artist || '')
                 })
             }
-            await acceptSongRequest(id, performance.singerId)
+            await acceptSongRequest(id)
             await refreshData()
         } finally {
             setProcessingRequestIds(p => { const n = new Set(p); n.delete(id); return n })
@@ -294,16 +328,16 @@ function LivePerformanceContent() {
         const next = cur === 'completed' ? 'pending' : 'completed'
         setTogglingStatusIds(p => new Set(p).add(id))
         optimisticStatusRef.current[id] = next
-        setPerformance((p: any) => ({ ...p, songs: p.songs.map((s: any) => s.id === id ? { ...s, status: next } : s) }))
+        setPerformance((p) => p && ({ ...p, songs: p.songs.map((s) => s.id === id ? { ...s, status: next } : s) }))
         try {
             // First, update the database
-            await updateSongStatus(performanceId!, id, next as any)
+            await updateSongStatus(performanceId!, id, next)
             
             // Short delay to ensure revalidatePath completes and DB is ready
             await new Promise(r => setTimeout(r, 100));
             
             // ONLY emit the socket event AFTER the DB is updated
-            if (socketRef.current) socketRef.current.emit('song_status_updated', { performanceId, songId: id, status: next })
+            emitOwnerControlEvent('song_status_updated', { songId: id, status: next })
             
             delete optimisticStatusRef.current[id]
             await refreshData()
@@ -324,10 +358,10 @@ function LivePerformanceContent() {
     }
 
     const handleRemoveSong = async (id: string) => {
-        const ns = performance.songs.filter((s: any) => s.id !== id)
+        const ns = performance.songs.filter((s) => s.id !== id)
         setPerformance({ ...performance, songs: ns })
-        await updatePerformanceSetlist({ performanceId: performanceId!, singerId: performance.singerId, songIds: ns.map((s: any) => s.id) })
-        if (socketRef.current) socketRef.current.emit('song_status_updated', { performanceId })
+        await updatePerformanceSetlist({ performanceId: performanceId!, singerId: performance.singerId, songIds: ns.map((s) => s.id) })
+        emitOwnerControlEvent('song_status_updated')
         await refreshData()
     }
 
@@ -336,10 +370,10 @@ function LivePerformanceContent() {
         setAddingSongId(id)
         try {
             const added = allSongs.find(s => s.id === id)
-            if (added) setPerformance((p: any) => ({ ...p, songs: [...p.songs, { ...added, status: 'pending' }] }))
-            const ids = [...performance.songs.map((s: any) => s.id), id]
+            if (added) setPerformance((p) => p && ({ ...p, songs: [...p.songs, { ...added, status: 'pending' }] }))
+            const ids = [...performance.songs.map((s) => s.id), id]
             await updatePerformanceSetlist({ performanceId: performanceId!, singerId: performance.singerId, songIds: ids })
-            if (socketRef.current) socketRef.current.emit('song_status_updated', { performanceId })
+            emitOwnerControlEvent('song_status_updated')
             await refreshData()
             setShowAddModal(false)
         } finally { setAddingSongId(null) }
@@ -347,7 +381,7 @@ function LivePerformanceContent() {
 
     const handleManualAddSong = async () => {
         if (!manualSongTitle.trim() || !performanceId) return
-        await createSongRequest({ performanceId, title: manualSongTitle, artist: manualSongArtist || 'Unknown', requesterName: 'Singer' })
+        await createSongRequest({ performanceId, title: manualSongTitle, artist: manualSongArtist || 'Unknown' })
         await refreshData()
         setActiveTab('requests')
         setShowAddModal(false)
@@ -513,7 +547,7 @@ function LivePerformanceContent() {
                                     </div>
                                 </div>
                                 <div className="space-y-3">
-                                    {performance.songs.map((s: any, i: number) => (
+                                    {performance.songs.map((s, i) => (
                                         <div key={s.id} className={`group relative bg-white/5 p-4 rounded-2xl border border-white/10 hover:border-indigo-500/40 transition-all duration-300 ${s.status === 'completed' ? 'opacity-40 grayscale-[0.5]' : ''}`}>
                                             <div className="flex justify-between items-center gap-4">
                                                 <div className="flex-1 min-w-0">
@@ -549,7 +583,7 @@ function LivePerformanceContent() {
                                     <button onClick={refreshRequests} disabled={isRefreshingRequests} className={`p-2 hover:bg-white/10 rounded-xl text-gray-400 transition-all ${isRefreshingRequests ? 'animate-spin' : ''}`}><RotateCcw className="w-4 h-4" /></button>
                                 </div>
                                 <div className="space-y-4">
-                                    {pendingRequests.map((r: any) => (
+                                    {pendingRequests.map((r) => (
                                         <div key={r.id} className="relative group overflow-hidden bg-white/5 p-5 rounded-2xl border border-border hover:border-indigo-500/30 transition-all">
                                             <div className="absolute top-0 right-0 p-3"><span className="text-[9px] font-black text-gray-600 font-mono tracking-tighter bg-white/5 px-2 py-0.5 rounded">#{r.id.slice(-4).toUpperCase()}</span></div>
                                             <div className="mb-4"><p className="font-black text-base text-white leading-tight mb-1">{r.title}</p><p className="text-[11px] text-gray-500 font-bold uppercase tracking-widest">{r.artist}</p></div>
@@ -574,12 +608,12 @@ function LivePerformanceContent() {
                                         <div className="w-20 h-20 bg-indigo-500/10 rounded-full flex items-center justify-center mb-6 border border-indigo-500/20"><MessageSquare className="w-10 h-10 text-indigo-500" /></div>
                                         <h3 className="text-2xl font-black mb-2 text-white italic tracking-tight">{t('chat.closed_title')}</h3>
                                         <p className="text-gray-500 text-sm mb-8 leading-relaxed max-w-[240px] italic">{t('live.chat_ready_desc')}</p>
-                                        <button disabled={!canOpenChat} onClick={() => socketRef.current?.emit('open_chat', { performanceId: performance.id })} className={`px-8 py-4 rounded-2xl font-bold text-white text-sm transition-all w-full max-w-[200px] ${canOpenChat ? 'bg-gradient-to-br from-indigo-500 to-indigo-700' : 'bg-white/5 text-gray-600 cursor-not-allowed'}`}>
+                                        <button disabled={!canOpenChat} onClick={() => emitOwnerControlEvent('open_chat')} className={`px-8 py-4 rounded-2xl font-bold text-white text-sm transition-all w-full max-w-[200px] ${canOpenChat ? 'bg-gradient-to-br from-indigo-500 to-indigo-700' : 'bg-white/5 text-gray-600 cursor-not-allowed'}`}>
                                             {canOpenChat ? t('chat.open_button') : t('chat.not_ready')}
                                         </button>
                                     </div>
                                 )}
-                                <ChatBox performanceId={performanceId!} username="Singer" userType="singer" socket={socket} className="flex-1 !rounded-none !border-0" onViewingCountChange={setViewingCount} onChatStatusChange={setChatStatus} onAcceptRequest={(t) => { const r = requests.find(x => x.title === t && x.status === 'pending'); if (r) handleAcceptRequest(r.id) }} onRejectRequest={(t) => { const r = requests.find(x => x.title === t && x.status === 'pending'); if (r) handleRejectRequest(r.id) }} />
+                                <ChatBox performanceId={performanceId!} username="Singer" userType="singer" controlToken={controlToken} socket={socket} className="flex-1 !rounded-none !border-0" onViewingCountChange={setViewingCount} onChatStatusChange={setChatStatus} onAcceptRequest={(t) => { const r = requests.find(x => x.title === t && x.status === 'pending'); if (r) handleAcceptRequest(r.id) }} onRejectRequest={(t) => { const r = requests.find(x => x.title === t && x.status === 'pending'); if (r) handleRejectRequest(r.id) }} onMessagesChange={handleMessagesChange} />
                             </div>
                         )}
                     </div>
@@ -618,7 +652,7 @@ function LivePerformanceContent() {
                                 </div>
 
                                 <div className="space-y-3">
-                                    {performance.songs.map((s: any, i: number) => (
+                                    {performance.songs.map((s, i) => (
                                         <div
                                             key={s.id}
                                             className={`group relative bg-white/5 p-4 rounded-2xl border border-white/10 hover:border-indigo-500/40 transition-all duration-300 hover:shadow-2xl hover:shadow-indigo-500/10 ${s.status === 'completed' ? 'opacity-40 grayscale-[0.5]' : ''}`}
@@ -691,7 +725,7 @@ function LivePerformanceContent() {
                                     </button>
                                 </div>
                                 <div className="space-y-4">
-                                    {pendingRequests.map((r: any) => (
+                                    {pendingRequests.map((r) => (
                                         <div key={r.id} className="relative group overflow-hidden bg-white/5 p-5 rounded-2xl border border-border hover:border-indigo-500/30 transition-all duration-300">
                                             <div className="absolute top-0 right-0 p-3">
                                                 <span className="text-[9px] font-black text-gray-600 font-mono tracking-tighter bg-white/5 px-2 py-0.5 rounded">#{r.id.slice(-4).toUpperCase()}</span>
@@ -760,7 +794,7 @@ function LivePerformanceContent() {
                                         disabled={!canOpenChat}
                                         onClick={() => {
                                             if (socketRef.current?.connected) {
-                                                socketRef.current.emit('open_chat', { performanceId: performance.id })
+                                                emitOwnerControlEvent('open_chat')
                                             } else {
                                                 setChatStatus('open')
                                             }
@@ -775,12 +809,14 @@ function LivePerformanceContent() {
                                 performanceId={performanceId!}
                                 username="Singer"
                                 userType="singer"
+                                controlToken={controlToken}
                                 socket={socket}
                                 className="flex-1 !rounded-none !border-0"
                                 onViewingCountChange={setViewingCount}
                                 onChatStatusChange={setChatStatus}
                                 onAcceptRequest={(t) => { const r = requests.find(x => x.title === t && x.status === 'pending'); if (r) handleAcceptRequest(r.id) }}
                                 onRejectRequest={(t) => { const r = requests.find(x => x.title === t && x.status === 'pending'); if (r) handleRejectRequest(r.id) }}
+                                onMessagesChange={handleMessagesChange}
                             />
                         </Panel>
                     </PanelGroup>
@@ -823,12 +859,48 @@ function LivePerformanceContent() {
                             </div>
 
                             <div className="space-y-2">
-                                {allSongs.filter(s => !performance.songs.some((ps: any) => ps.id === s.id) && (s.title.toLowerCase().includes(searchQuery.toLowerCase()) || (s.artist || '').toLowerCase().includes(searchQuery.toLowerCase()))).map(s => (
+                                {allSongs.filter(s => !performance.songs.some((ps) => ps.id === s.id) && (s.title.toLowerCase().includes(searchQuery.toLowerCase()) || (s.artist || '').toLowerCase().includes(searchQuery.toLowerCase()))).map(s => (
                                     <button key={s.id} onClick={() => handleAddSong(s.id)} disabled={addingSongId === s.id} className="w-full bg-gray-800/50 hover:bg-gray-800 p-3 rounded-xl flex justify-between items-center border border-gray-800 transition disabled:opacity-50">
                                         <div className="text-left"><p className="font-bold text-white text-sm">{s.title}</p><p className="text-[10px] text-gray-500">{s.artist}</p></div>
                                         {addingSongId === s.id ? <div className="w-4 h-4 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" /> : <Plus className="w-4 h-4 text-indigo-500" />}
                                     </button>
                                 ))}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {showEndModal && (
+                <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 backdrop-blur-sm animate-in fade-in duration-300">
+                    <div className="bg-card w-full max-w-md rounded-2xl border border-border shadow-2xl flex flex-col overflow-hidden">
+                        <div className="p-6 text-center">
+                            <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4 border border-primary/20">
+                                <MessageCircle className="w-8 h-8 text-primary animate-pulse" />
+                            </div>
+                            <h3 className="text-xl font-black text-foreground mb-2">{t('live.end_performance')}</h3>
+                            <p className="text-muted text-sm mb-6">{t('live.end_performance_desc')}</p>
+                            <div className="flex flex-col gap-3">
+                                <button
+                                    onClick={async () => {
+                                        const { downloadChatAsText } = await import('@/utils/chatDownload')
+                                        downloadChatAsText(chatMessagesRef.current, performance.title)
+                                        setShowEndModal(false)
+                                        router.push('/singer/dashboard')
+                                    }}
+                                    className="w-full bg-primary hover:bg-primary/80 text-primary-foreground py-3 rounded-xl font-bold transition-all shadow-lg shadow-primary/20"
+                                >
+                                    {t('live.download_chat')}
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setShowEndModal(false)
+                                        router.push('/singer/dashboard')
+                                    }}
+                                    className="w-full bg-foreground/5 hover:bg-foreground/10 text-foreground/70 py-3 rounded-xl font-bold transition-all"
+                                >
+                                    {t('live.skip')}
+                                </button>
                             </div>
                         </div>
                     </div>

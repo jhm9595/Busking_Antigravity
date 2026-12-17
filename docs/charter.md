@@ -4,7 +4,7 @@
 
 A Next.js platform for street performers ("busking") to manage live performances, interact with audiences via realtime chat, and monetize through points, sponsorship, and ads.
 
-**URL**: https://busking.minibig.pw
+**URL**: https://minimic.minibig.pw
 **Support**: support@busking.minibig.pw
 
 ---

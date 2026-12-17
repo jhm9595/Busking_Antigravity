@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { List, ListFilter, Map as MapIcon, LogOut, X, User as UserIcon, Radio, Calendar } from 'lucide-react'
+import { List, ListFilter, Map as MapIcon, LogOut, X, User as UserIcon, Radio, Calendar, Heart } from 'lucide-react'
 import { getEffectiveStatus } from '@/utils/performance'
 import { useClerk, useUser } from '@clerk/nextjs'
 import { useLanguage } from '@/contexts/LanguageContext'
@@ -97,7 +97,7 @@ export default function ExplorePage() {
 
     const fetchFollowing = async () => {
         if (typeof window === 'undefined') return
-        const fanId = user?.id || localStorage.getItem('busking_fan_id')
+        const fanId = user?.id
         if (!fanId) return
         try {
             const res = await fetch(`/api/fans/${fanId}/following`)
@@ -113,11 +113,7 @@ export default function ExplorePage() {
 
     const fetchPerformances = useCallback(async () => {
         try {
-            let fanId = null
-            if (typeof window !== 'undefined') {
-                fanId = user?.id || localStorage.getItem('busking_fan_id')
-            }
-            const res = await fetch(`/api/performances${fanId ? `?fanId=${fanId}` : ''}`)
+            const res = await fetch('/api/performances')
             if (!res.ok) {
                 return []
             }
@@ -190,79 +186,118 @@ export default function ExplorePage() {
     return (
         <>
         <title>{`${t('home.explore_title')} | miniMic`}</title>
-        <div className="h-[100dvh] flex flex-col bg-background text-foreground overflow-hidden">
+        {/* Fill the screen below the global AppHeader (4rem + 1px border), so the
+            map's bottom filter panel stays on screen instead of below the fold. */}
+        <div className="h-[calc(100dvh-4rem-1px)] flex flex-col bg-background text-foreground overflow-hidden">
             <header className="w-full border-b bg-background z-10 shadow-sm shrink-0">
                 <div className="max-w-7xl mx-auto px-3 md:px-6 py-2 md:py-3 flex flex-col gap-2">
-                    <div className="flex justify-between items-center min-w-0">
+                    {/* Row 1. Mobile: the whole toolbar on one line (title left, controls right,
+                        every control 44px tall with the same rounded-xl outline).
+                        Desktop: title + logout / guest notice, as before. */}
+                    <div className="flex justify-between items-center gap-2 min-w-0">
                         <h1 className="text-base md:text-2xl font-black text-primary truncate uppercase tracking-tighter min-w-0">{t('home.explore_title')}</h1>
-                        {isAuthenticated ? (
-                            <button
-                                onClick={handleLogout}
-                                className="p-2 h-11 w-11 flex items-center justify-center border border-border rounded-xl hover:bg-accent text-muted transition-all active:scale-95 shrink-0"
-                                title="Logout"
-                                aria-label="Logout"
-                            >
-                                <LogOut className="w-4 h-4" />
-                            </button>
-                        ) : (
-                            <div className="hidden md:flex items-center gap-2 text-xs text-muted opacity-60 shrink-0">
-                                <span className="font-medium">{t('home.guest_notice')}</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                            {/* Mobile-only view switch */}
+                            <div className="flex md:hidden h-11 items-center bg-accent border border-border rounded-xl p-1" role="group" aria-label={t('home.view_map') + ' / ' + t('home.view_list')}>
+                                <button
+                                    onClick={() => setViewMode('map')}
+                                    className={`h-full w-10 flex items-center justify-center rounded-lg transition-all ${viewMode === 'map' ? 'bg-card shadow text-primary' : 'text-muted'}`}
+                                    title={t('home.view_map')}
+                                    aria-label={t('home.view_map')}
+                                    aria-pressed={viewMode === 'map'}
+                                >
+                                    <MapIcon className="w-4 h-4" />
+                                </button>
+                                <button
+                                    onClick={() => setViewMode('grid')}
+                                    className={`h-full w-10 flex items-center justify-center rounded-lg transition-all ${viewMode === 'grid' ? 'bg-card shadow text-primary' : 'text-muted'}`}
+                                    title={t('home.view_list')}
+                                    aria-label={t('home.view_list')}
+                                    aria-pressed={viewMode === 'grid'}
+                                >
+                                    <List className="w-4 h-4" />
+                                </button>
                             </div>
-                        )}
+                            {/* Mobile-only following list */}
+                            {isAuthenticated && (
+                                <button
+                                    onClick={fetchFollowing}
+                                    className="md:hidden h-11 w-11 flex items-center justify-center border border-primary/20 bg-primary/10 text-primary rounded-xl transition-all active:scale-95"
+                                    title={t('home.following_btn')}
+                                    aria-label={t('home.following_btn')}
+                                >
+                                    <Heart className="w-4 h-4" />
+                                </button>
+                            )}
+                            {isAuthenticated ? (
+                                <button
+                                    onClick={handleLogout}
+                                    className="h-11 w-11 flex items-center justify-center border border-border rounded-xl hover:bg-accent text-muted transition-all active:scale-95"
+                                    title="Logout"
+                                    aria-label="Logout"
+                                >
+                                    <LogOut className="w-4 h-4" />
+                                </button>
+                            ) : (
+                                <div className="hidden md:flex items-center gap-2 text-xs text-muted opacity-60">
+                                    <span className="font-medium">{t('home.guest_notice')}</span>
+                                </div>
+                            )}
+                        </div>
                     </div>
-                    <div className="flex items-center gap-1.5 md:gap-3 overflow-x-auto">
+                    {/* Row 2. Desktop: status filter + view switch + following (unchanged behaviour).
+                        Mobile: only the labelled status filter, and only in list view. In map
+                        view the map's own bottom panel is the single status filter. */}
+                    <div className={`${viewMode === 'map' ? 'hidden md:flex' : 'flex'} items-center gap-1.5 md:gap-3`}>
                         {/* Status Filter Buttons */}
-                        <div className="flex bg-accent rounded-xl p-1 shrink-0">
+                        <div className="flex flex-1 md:flex-none bg-accent rounded-xl p-1 md:shrink-0" role="group" aria-label={t('explore.filter_title')}>
                             <button
                                 onClick={() => setStatusFilter('live')}
-                                className={`h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${statusFilter === 'live' ? 'bg-red-600 text-white shadow' : 'text-muted hover:text-foreground'}`}
-                                title={t('home.filter_live')}
-                                aria-label={t('home.filter_live')}
+                                className={`flex-1 md:flex-none h-9 md:h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${statusFilter === 'live' ? 'bg-red-600 text-white shadow' : 'text-muted hover:text-foreground'}`}
+                                aria-pressed={statusFilter === 'live'}
                             >
-                                <Radio className="w-3.5 h-3.5 animate-pulse shrink-0" /><span className="hidden md:inline">{t('home.filter_live')}</span>
+                                <Radio className="w-3.5 h-3.5 animate-pulse shrink-0" /><span>{t('home.filter_live')}</span>
                             </button>
                             <button
                                 onClick={() => setStatusFilter('scheduled')}
-                                className={`h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${statusFilter === 'scheduled' ? 'bg-primary text-white shadow' : 'text-muted hover:text-foreground'}`}
-                                title={t('home.filter_scheduled')}
-                                aria-label={t('home.filter_scheduled')}
+                                className={`flex-1 md:flex-none h-9 md:h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${statusFilter === 'scheduled' ? 'bg-primary text-white shadow' : 'text-muted hover:text-foreground'}`}
+                                aria-pressed={statusFilter === 'scheduled'}
                             >
-                                <Calendar className="w-3.5 h-3.5 shrink-0" /><span className="hidden md:inline">{t('home.filter_scheduled')}</span>
+                                <Calendar className="w-3.5 h-3.5 shrink-0" /><span>{t('home.filter_scheduled')}</span>
                             </button>
                             <button
                                 onClick={() => setStatusFilter('all')}
-                                className={`h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${statusFilter === 'all' ? 'bg-card shadow text-primary' : 'text-muted hover:text-foreground'}`}
-                                title={t('home.filter_all')}
-                                aria-label={t('home.filter_all')}
+                                className={`flex-1 md:flex-none h-9 md:h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${statusFilter === 'all' ? 'bg-card shadow text-primary' : 'text-muted hover:text-foreground'}`}
+                                aria-pressed={statusFilter === 'all'}
                             >
-                                <ListFilter className="w-3.5 h-3.5 shrink-0" /><span className="hidden md:inline">{t('home.filter_all')}</span>
+                                <ListFilter className="w-3.5 h-3.5 shrink-0" /><span>{t('home.filter_all')}</span>
                             </button>
                         </div>
-                        {/* View Mode Buttons */}
-                        <div className="flex bg-accent rounded-xl p-1 shrink-0">
+                        {/* View Mode Buttons (desktop; mobile has its own in row 1) */}
+                        <div className="hidden md:flex bg-accent rounded-xl p-1 shrink-0">
                             <button
                                 onClick={() => setViewMode('map')}
-                                className={`h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${viewMode === 'map' ? 'bg-card shadow text-primary' : 'text-muted'}`}
+                                className={`h-11 px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${viewMode === 'map' ? 'bg-card shadow text-primary' : 'text-muted'}`}
                                 title={t('home.view_map')}
                                 aria-label={t('home.view_map')}
                             >
-                                <MapIcon className="w-4 h-4 shrink-0" /><span className="hidden md:inline">{t('home.view_map')}</span>
+                                <MapIcon className="w-4 h-4 shrink-0" /><span>{t('home.view_map')}</span>
                             </button>
                             <button
                                 onClick={() => setViewMode('grid')}
-                                className={`h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${viewMode === 'grid' ? 'bg-card shadow text-primary' : 'text-muted'}`}
+                                className={`h-11 px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${viewMode === 'grid' ? 'bg-card shadow text-primary' : 'text-muted'}`}
                                 title={t('home.view_list')}
                                 aria-label={t('home.view_list')}
                             >
-                                <List className="w-4 h-4 shrink-0" /><span className="hidden md:inline">{t('home.view_list')}</span>
+                                <List className="w-4 h-4 shrink-0" /><span>{t('home.view_list')}</span>
                             </button>
                         </div>
                         {isAuthenticated && (
                             <button
                                 onClick={fetchFollowing}
-                                className="h-11 px-2 md:px-3 flex items-center justify-center gap-1 bg-primary/10 text-primary border border-primary/20 rounded-xl text-xs font-black transition-all hover:bg-primary/20 shadow-sm uppercase shrink-0"
+                                className="hidden md:flex h-11 px-3 items-center justify-center gap-1 bg-primary/10 text-primary border border-primary/20 rounded-xl text-xs font-black transition-all hover:bg-primary/20 shadow-sm uppercase shrink-0"
                             >
-                                <UserIcon className="w-4 h-4 shrink-0" /><span className="hidden md:inline">{t('home.following_btn')}</span>
+                                <UserIcon className="w-4 h-4 shrink-0" /><span>{t('home.following_btn')}</span>
                             </button>
                         )}
                     </div>

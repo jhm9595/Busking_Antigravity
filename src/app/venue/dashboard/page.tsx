@@ -7,11 +7,18 @@ import { useState, useEffect } from 'react'
 import { MapPin, Plus, Trash2 } from 'lucide-react'
 import { useLanguage } from '@/contexts/LanguageContext'
 
+interface Venue {
+  id: string
+  name: string
+  address: string | null
+  is_verified: boolean
+}
+
 export default function VenueDashboard() {
   const supabase = createClient()
   const router = useRouter()
   const { t } = useLanguage()
-  const [venues, setVenues] = useState<any[]>([])
+  const [venues, setVenues] = useState<Venue[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {

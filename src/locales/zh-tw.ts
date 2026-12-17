@@ -2,6 +2,13 @@ import { LocaleTypes } from './en'
 
 export const zhTW: LocaleTypes = {
     common: {
+        not_found_title: '找不到頁面',
+        not_found_desc: '您造訪的頁面不存在或已被移動。',
+        go_home: '返回首頁',
+        error_title: '發生問題',
+        error_desc: '發生未預期的錯誤，請再試一次。',
+        retry: '重試',
+        points_cost: '（消耗 {points}P）',
         loading: '載入中...',
         error: '發生錯誤',
         unknown_error: '發生未知錯誤',
@@ -89,6 +96,7 @@ export const zhTW: LocaleTypes = {
             edit: '編輯資訊',
         },
         form: {
+            streaming_new: 'NEW',
             title: '演出主題',
             title_placeholder: '請輸入演出主題',
             description: '演出詳情',
@@ -169,6 +177,19 @@ export const zhTW: LocaleTypes = {
         request_failed: '點歌請求發送失敗。',
     },
     dashboard: {
+        team: {
+            title: '我的團隊',
+            leave: '退出團隊',
+            empty: '團隊中還沒有其他成員。',
+            join_title: '加入團隊',
+            join_desc: '輸入團隊ID，與其他歌手組成團隊。',
+            team_id_placeholder: '團隊ID',
+            join_btn: '加入',
+        },
+        sync_error: '同步錯誤：{message}',
+        fetch_performances_failed: '取得演出資訊失敗。',
+        no_scheduled_performance: '沒有預定的演出，請先預約演出。',
+        start_failed: '演出開始失敗，請再試一次。',
         title: '藝人控制面板',
         welcome: '歡迎回來，{name}！',
         subtitle: '今晚，準備好開啟您的精彩演出了嗎？',
@@ -220,6 +241,26 @@ export const zhTW: LocaleTypes = {
         withdraw_title: '註銷帳號',
         withdraw_message: '確定要註銷嗎？您的所有數據將被永久刪除且無法恢復。',
         withdraw_btn: '註銷帳號',
+        edit: {
+            btn: '編輯版面',
+            panel_title: '控制台編輯模式',
+            panel_desc: '您可以調整小組件大小 (1/2, 1/1)、更改顯示順序，或恢復隱藏的小組件。',
+            reset: '恢復預設',
+            cancel: '取消',
+            save: '儲存版面',
+            hidden_widgets: '隱藏小組件列表',
+            no_hidden_widgets: '無隱藏小組件。',
+            size_half: '1/2 大小',
+            size_full: '1/1 大小',
+        },
+        widgets: {
+            performance: '演出管理',
+            booking: '收到預約請求',
+            followers: '我的粉絲 (關注)',
+            qr: '個人檔案二維碼',
+            team: '我的團隊',
+            songs: '曲庫管理',
+        },
     },
     publicPages: {
         footer: {
@@ -493,6 +534,7 @@ export const zhTW: LocaleTypes = {
         }
     },
     chat: {
+        opened_system: '聊天室已開啟！',
         title: '即時聊天',
         placeholder: '輸入消息...',
         send: '發送',
@@ -551,5 +593,23 @@ export const zhTW: LocaleTypes = {
         live_now: '直播中',
         you_are_here: '您在這裡',
         enable_location_help: '點擊 {icon} 圖標以啟用篩選',
+    },
+    venue: {
+        dashboard: {
+            confirm_delete: '要刪除此場地嗎？',
+            delete_error: '刪除場地失敗。',
+        },
+        registration: {
+            success: '場地已登記。',
+            error: '場地登記失敗。',
+            title: '登記場地',
+            name: '場地名稱',
+            name_placeholder: '例如：弘大街頭表演區',
+            address: '地址',
+            address_placeholder: '街道地址',
+            description: '說明',
+            description_placeholder: '向表演者介紹這個場地',
+            submit: '登記場地',
+        },
     },
 }

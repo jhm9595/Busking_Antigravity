@@ -79,3 +79,11 @@ export function parseLocalDate(isoString: string): string {
 
   return `${year}-${month}-${day}T${hour}:${minute}`
 }
+
+/** Start of the current calendar day in Korea, as a UTC instant. Independent of the server's own time zone. */
+export function startOfKSTDay(reference: Date = new Date()): Date {
+  const KST_OFFSET_MS = 9 * 60 * 60 * 1000
+  const shifted = new Date(reference.getTime() + KST_OFFSET_MS)
+  shifted.setUTCHours(0, 0, 0, 0)
+  return new Date(shifted.getTime() - KST_OFFSET_MS)
+}

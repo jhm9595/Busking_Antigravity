@@ -18,7 +18,7 @@
 }
 
 .borderLive {
-    border-left-color: #ef4444;
+    border-left-color: var(--color-error);
     /* Red */
     border-left-width: 6px;
     /* Thicker for emphasis */
@@ -123,10 +123,10 @@
 }
 
 .statusLive {
-    background-color: #fee2e2;
-    color: #dc2626;
-    border: 1px solid #fecaca;
-    box-shadow: 0 0 0 1px #fecaca;
+    background-color: var(--color-error-bg);
+    color: var(--color-error);
+    border: 1px solid var(--color-error);
+    box-shadow: 0 0 0 1px var(--color-error);
 }
 
 .statusDefault {

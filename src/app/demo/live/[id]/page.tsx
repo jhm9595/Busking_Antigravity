@@ -13,8 +13,8 @@ export default function DemoLivePage() {
   const params = useParams()
   const router = useRouter()
   const id = params.id as string
-  const [performance, setPerformance] = useState<any>(null)
-  const [singer, setSinger] = useState<any>(null)
+  const [performance, setPerformance] = useState<Awaited<ReturnType<typeof getPerformanceById>>>(null)
+  const [singer, setSinger] = useState<Awaited<ReturnType<typeof getSinger>>>(null)
   const [loading, setLoading] = useState(true)
   const { t } = useLanguage()
 
@@ -133,7 +133,7 @@ export default function DemoLivePage() {
           <section className="rounded-[28px] border border-white/8 bg-white/[0.04] p-6">
             <h2 className="mb-4 text-xl font-black">Setlist</h2>
             <div className="space-y-3">
-              {songs.map((song: any, index: number) => (
+              {songs.map((song, index) => (
                 <div 
                   key={song.id} 
                   className={`rounded-2xl border p-4 ${

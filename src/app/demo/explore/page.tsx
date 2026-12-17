@@ -16,7 +16,7 @@ const BuskingMap = dynamic(() => import('@/components/audience/BuskingMap'), {
 export default function DemoExplorePage() {
   const router = useRouter()
   const { t } = useLanguage()
-  const [demoData, setDemoData] = useState<any>(null)
+  const [demoData, setDemoData] = useState<Awaited<ReturnType<typeof getDemoData>>>(null)
   const [viewMode, setViewMode] = useState<'grid' | 'map'>('grid')
   const [filter, setFilter] = useState<'all' | 'live' | 'scheduled'>('all')
 
@@ -32,16 +32,20 @@ export default function DemoExplorePage() {
     loadDemo()
   }, [])
 
-  const performances = demoData?.performanceIds?.map((id: string) => ({
+  const performances = demoData?.performanceIds?.map((id) => ({
     id,
     title: id === demoData.performanceIds[0] ? 'Demo Live Session' : 'Demo Evening Acoustic',
     locationText: id === demoData.performanceIds[0] ? 'Hongdae Walking Street' : 'Yeonnam Forest Road',
     status: id === demoData.performanceIds[0] ? 'live' : 'scheduled',
     singerName: 'Demo Artist',
     singerId: demoData.singerId,
+    // Demo rows have no coordinates, so the map never renders them (or their start time)
+    locationLat: null,
+    locationLng: null,
+    startTime: demoData.generatedAt,
   })) || []
 
-  const filtered = performances.filter((p: any) => {
+  const filtered = performances.filter((p) => {
     if (filter === 'all') return true
     return p.status === filter
   })
@@ -105,7 +109,7 @@ export default function DemoExplorePage() {
         {/* Content */}
         {viewMode === 'grid' ? (
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((perf: any) => (
+            {filtered.map((perf) => (
               <div
                 key={perf.id}
                 onClick={() => router.push(`/demo/live/${perf.id}`)}

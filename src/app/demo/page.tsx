@@ -10,7 +10,7 @@ export default function DemoPage() {
   const { t } = useLanguage()
   const [demoReady, setDemoReady] = useState(false)
   const [demoSingerId, setDemoSingerId] = useState<string | null>(null)
-  const [demoPerformances, setDemoPerformances] = useState<any[]>([])
+  const [demoPerformances, setDemoPerformances] = useState<string[]>([])
 
   useEffect(() => {
     async function initDemo() {

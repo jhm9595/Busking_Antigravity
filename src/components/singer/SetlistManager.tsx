@@ -4,19 +4,20 @@ import React, { useState } from 'react'
 import { ArrowUp, ArrowDown, Trash2, Plus, Save, ListMusic } from 'lucide-react'
 import styles from '@/styles/singer/SetlistManager.module.css'
 import { useLanguage } from '@/contexts/LanguageContext'
+import type { SingerSong } from '@/hooks/useSingerResources'
 
 interface SetlistManagerProps {
     performanceId: string
     singerId: string
-    currentSongs: any[]
-    allSongs: any[]
+    currentSongs: SingerSong[]
+    allSongs: SingerSong[]
     onUpdate: () => void
 }
 
 export default function SetlistManager({ performanceId, singerId, currentSongs, allSongs, onUpdate }: SetlistManagerProps) {
     const { t } = useLanguage()
     // Local state for immediate UI feedback
-    const [songs, setSongs] = useState<any[]>(currentSongs)
+    const [songs, setSongs] = useState<SingerSong[]>(currentSongs)
     const [selectedSongId, setSelectedSongId] = useState('')
     const [isSaving, setIsSaving] = useState(false)
 

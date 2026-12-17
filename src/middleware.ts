@@ -2,9 +2,14 @@ import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
-// Routes that should be public (no authentication required)
+// Routes reachable without signing in. Everything else requires a Clerk session.
+// API routes listed here still authenticate their own write handlers.
 const isPublicRoute = createRouteMatcher([
     '/',
+    // Crawler files (the matcher below does not skip .txt/.xml)
+    '/robots.txt',
+    '/sitemap.xml',
+    '/ads.txt',
     '/about',
     '/privacy',
     '/terms',
@@ -13,46 +18,67 @@ const isPublicRoute = createRouteMatcher([
     '/explore(.*)',
     '/singer/([^/]+)',
     '/live/([^/]+)',
-    '/api/demo(.*)',
+    '/sign-in(.*)',
+    '/sign-up(.*)',
     '/auth/demo(.*)',
+    '/auth/callback(.*)',
+    '/api/demo(.*)',
+    // Guest audience actions (no login by design; the handlers length-limit input)
+    '/api/song-requests',
+    '/api/booking',
+])
+
+// Public read-only APIs: GET/HEAD without a session, every other method needs one.
+const isPublicReadApi = createRouteMatcher([
     '/api/performances(.*)',
     '/api/songs(.*)',
     '/api/singers(.*)',
-    // Admin routes - temporary for development (uses Supabase auth, not Clerk)
-    '/admin(.*)',
 ])
 
-function addCorsHeaders(response: NextResponse) {
+const READ_METHODS = new Set(['GET', 'HEAD'])
+
+function isPublicRequest(request: NextRequest) {
+    if (isPublicRoute(request)) return true
+    return READ_METHODS.has(request.method) && isPublicReadApi(request)
+}
+
+// Internal design/prototype pages: never served in production.
+const isDevOnlyRoute = createRouteMatcher([
+    '/design-flow(.*)',
+    '/design-preview(.*)',
+    '/design-to-be(.*)',
+])
+
+const isDevelopment = process.env.NODE_ENV === 'development'
+
+function withDevCors(response: NextResponse) {
     response.headers.set('Access-Control-Allow-Origin', '*')
-    response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
+    response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
     response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization')
     return response
 }
 
 export default clerkMiddleware(async (auth, request: NextRequest) => {
-    // Development mode: add CORS headers for external testing tools
-    if (process.env.NODE_ENV === 'development') {
-        // Handle preflight OPTIONS requests
-        if (request.method === 'OPTIONS') {
-            const response = new NextResponse(null, { status: 200 })
-            return addCorsHeaders(response)
-        }
+    const isApi = request.nextUrl.pathname.startsWith('/api')
 
-        // For API routes, add CORS headers to the response
-        if (request.nextUrl.pathname.startsWith('/api')) {
-            const response = NextResponse.next()
-            return addCorsHeaders(response)
-        }
+    // Development only: let external API testing tools through CORS preflight
+    if (isDevelopment && isApi && request.method === 'OPTIONS') {
+        return withDevCors(new NextResponse(null, { status: 204 }))
     }
 
-    // Skip auth for public routes
-    if (isPublicRoute(request)) {
-        return NextResponse.next()
+    if (!isDevelopment && isDevOnlyRoute(request)) {
+        return new NextResponse(null, { status: 404 })
     }
 
-    // SECURITY: Protect all non-public routes
-    // This ensures that protected pages and API routes require authentication
-    await auth.protect()
+    // SECURITY: everything that is not explicitly public requires authentication.
+    // This runs in development too, so auth bugs show up before they ship.
+    // /admin is additionally restricted to administrators in src/app/admin/layout.tsx.
+    if (!isPublicRequest(request)) {
+        await auth.protect()
+    }
+
+    const response = NextResponse.next()
+    return isDevelopment && isApi ? withDevCors(response) : response
 })
 
 export const config = {

@@ -4,12 +4,13 @@ import { useParams, useRouter } from 'next/navigation'
 import { useLanguage } from '@/contexts/LanguageContext'
 import ChatBox from '@/components/chat/ChatBox'
 import io, { Socket } from 'socket.io-client'
-import { getPerformanceById, getSinger, createBookingRequest, getUserPoints, chargePoints, sponsorSinger } from '@/services/singer'
+import { getPerformanceById, getSinger, getUserPoints, sponsorSinger } from '@/services/singer'
+import { getRealtimeServerUrl } from '@/lib/realtime-url'
 import { getEffectiveStatus, formatLocalTime } from '@/utils/performance'
 import { downloadChatAsText, ChatMessage } from '@/utils/chatDownload'
 import SongRequestModal from '@/components/audience/SongRequestModal'
 import PointChargeModal from '@/components/common/PointChargeModal'
-import { Music, Clock, MessageCircle, X, Check, Archive, Calendar, MapPin, Share2, Home, MessageSquareOff, MessageSquare, Heart, Tv } from 'lucide-react'
+import { Music, Clock, MessageCircle, X, Check, Archive, Calendar, MapPin, Share2, Home, MessageSquareOff, MessageSquare, Heart, Tv, Plus } from 'lucide-react'
 import Link from 'next/link'
 import GoogleAd from '@/components/common/GoogleAd'
 import { useUser } from '@clerk/nextjs'
@@ -18,11 +19,11 @@ export default function AudienceLivePage() {
     const params = useParams()
     const router = useRouter()
     const id = params.id as string
-    const [performance, setPerformance] = useState<any>(null)
+    const [performance, setPerformance] = useState<Awaited<ReturnType<typeof getPerformanceById>>>(null)
     const [username, setUsername] = useState('')
     const [showRequestModal, setShowRequestModal] = useState(false)
     const [showChargeModal, setShowChargeModal] = useState(false)
-    const [singer, setSinger] = useState<any>(null)
+    const [singer, setSinger] = useState<Awaited<ReturnType<typeof getSinger>>>(null)
     const [activeSocket, setActiveSocket] = useState<Socket | null>(null)
     const [showRedirectionModal, setShowRedirectionModal] = useState(false)
     const [redirectCountdown, setRedirectCountdown] = useState(30)
@@ -36,7 +37,8 @@ export default function AudienceLivePage() {
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
     const chatMessagesRef = React.useRef<ChatMessage[]>([])
     const [showEndModal, setShowEndModal] = useState(false)
-    
+    const [showChatSponsorMenu, setShowChatSponsorMenu] = useState(false)
+
     const { user, isLoaded } = useUser()
     const { t } = useLanguage()
 
@@ -75,15 +77,9 @@ export default function AudienceLivePage() {
                     const s = await getSinger(p.singerId)
                     setSinger(s)
                     
-                    if (typeof window !== 'undefined') {
-                        let fanId = user?.id || localStorage.getItem('busking_fan_id')
-                        if (fanId) {
-                            getUserPoints(fanId).then(setUserPoints)
-                        }
-                    }
-
                     if (user?.id) {
-                        const followRes = await fetch(`/api/singers/${p.singerId}/follow?fanId=${user.id}`)
+                        getUserPoints(user.id).then(setUserPoints)
+                        const followRes = await fetch(`/api/singers/${p.singerId}/follow`)
                         if (followRes.ok) {
                             const followData = await followRes.json()
                             setIsFollowed(followData.isFollowed)
@@ -102,14 +98,7 @@ export default function AudienceLivePage() {
 
     useEffect(() => {
         if (!id) return
-        let url = process.env.NEXT_PUBLIC_REALTIME_SERVER_URL;
-        if (typeof window !== 'undefined') {
-            const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-            const envUrl = process.env.NEXT_PUBLIC_REALTIME_SERVER_URL;
-            
-            if (!url) url = isLocal ? 'http://localhost:4000' : envUrl;
-            else if (url.includes('localhost') && !isLocal) url = envUrl;
-        }
+        const url = getRealtimeServerUrl()
         if (!url) return
 
         const socket = io(url, { 
@@ -121,7 +110,7 @@ export default function AudienceLivePage() {
 
         socket.on('connect', () => {
             setRealtimeStatus('connected')
-            socket.emit('join_room', { performanceId: id, username: 'SyncOnly', userType: 'audience', syncOnly: true })
+            socket.emit('join_room', { performanceId: id, syncOnly: true })
             // Refresh data when socket connects to get latest chat status
             refreshData()
         })
@@ -149,7 +138,7 @@ export default function AudienceLivePage() {
             setChatStatus(data.status)
             chatStatusRef.current = data.status
             // Synchronize performance state for layout purposes
-            setPerformance((prev: any) => prev ? { ...prev, chatEnabled: data.status === 'open' } : prev)
+            setPerformance((prev) => prev ? { ...prev, chatEnabled: data.status === 'open' } : prev)
         })
 
         socket.on('chat_status_toggled', (data: { enabled: boolean }) => {
@@ -157,7 +146,7 @@ export default function AudienceLivePage() {
             const newStatus = data.enabled ? 'open' : 'closed'
             setChatStatus(newStatus)
             chatStatusRef.current = newStatus
-            setPerformance((prev: any) => prev ? { ...prev, chatEnabled: data.enabled } : prev)
+            setPerformance((prev) => prev ? { ...prev, chatEnabled: data.enabled } : prev)
         })
 
         return () => { socket.disconnect() }
@@ -188,18 +177,15 @@ export default function AudienceLivePage() {
 
         setIsSponsoring(true)
         try {
-            const res = await sponsorSinger(user.id, singer.id, amount)
+            const res = await sponsorSinger(user.id, singer.id, amount, id)
         if (res.success) {
-            if (activeSocket) {
-                activeSocket.emit('donation_received', {
-                    performanceId: id,
-                    username: user.fullName || user.username || user.id,
-                    amount
-                })
+            // The realtime server only announces donations carrying this signed token
+            if (activeSocket && res.donationToken) {
+                activeSocket.emit('donation_received', { performanceId: id, donationToken: res.donationToken })
             }
             refreshData()
         } else {
-            const error = (res as any).error
+            const error = res.error
             alert(error === 'INSUFFICIENT_POINTS' ? t('common.insufficient_points') : t('common.sponsorship_failed'))
         }
         } finally {
@@ -218,14 +204,10 @@ export default function AudienceLivePage() {
         setIsSponsoring(true)
         
         // Directly sponsor 10 points to singer (ad modal removed until AdSense approval)
-        const res = await sponsorSinger(user.id, singer.id, 10)
+        const res = await sponsorSinger(user.id, singer.id, 10, id)
         if (res.success) {
-            if (activeSocket) {
-                activeSocket.emit('donation_received', {
-                    performanceId: id,
-                    username: user.fullName || user.username || user.id,
-                    amount: 10
-                })
+            if (activeSocket && res.donationToken) {
+                activeSocket.emit('donation_received', { performanceId: id, donationToken: res.donationToken })
             }
             alert(t('live.ad_sponsor_success') || 'You sponsored 10 points to the singer!')
             refreshData()
@@ -242,19 +224,22 @@ export default function AudienceLivePage() {
                 body: JSON.stringify({ performanceId: id, title, artist, requesterName: finalName })
             })
             if (!res.ok) throw new Error('Request failed')
-            if (activeSocket) activeSocket.emit('song_requested', { performanceId: id, title, artist, username: finalName })
+            const data = await res.json().catch(() => ({}))
+            if (activeSocket) activeSocket.emit('song_requested', { performanceId: id, title, artist, username: data.requesterName || finalName })
             alert(t('song.request_sent'))
-        } catch (error: any) { alert(t('song.request_failed')) }
+        } catch { alert(t('song.request_failed')) }
     }
 
     const handleFollow = async () => {
         if (!singer || !user?.id) { if (!user?.id) router.push('/sign-in'); return }
         setIsFollowed(!isFollowed)
-        await fetch(`/api/singers/${singer.id}/follow`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ fanId: user.id })
-        })
+        const res = await fetch(`/api/singers/${singer.id}/follow`, { method: 'POST' })
+        if (res.ok) {
+            const data = await res.json()
+            setIsFollowed(data.isFollowed)
+        } else {
+            setIsFollowed(isFollowed)
+        }
     }
 
     const handleShare = async () => {
@@ -292,12 +277,12 @@ export default function AudienceLivePage() {
                         </div>
                     </Link>
                 </div>
-                <div className="flex gap-2">
-                    <div className="hidden sm:flex flex-col items-end justify-center px-3 bg-foreground/5 rounded-xl border border-border">
+                <div className="flex gap-2 items-center">
+                    <div className="hidden sm:flex flex-col items-end justify-center px-3 bg-foreground/5 rounded-xl border border-border shrink-0">
                         <span className="text-[8px] font-black text-amber-400/50 uppercase tracking-widest leading-none mb-1">{t('common.points')}</span>
                         <span className="text-xs font-mono font-black text-amber-400 leading-none">{userPoints.toLocaleString()}P</span>
                     </div>
-                    <Link href={`/singer/${singer?.id}`} className="hidden md:flex px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all active:scale-95 shadow-lg italic bg-foreground/5 text-foreground/70 border border-border hover:bg-foreground/10 items-center">
+                    <Link href={`/singer/${singer?.id}`} className="hidden md:flex px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all active:scale-95 shadow-lg italic bg-foreground/5 text-foreground/70 border border-border hover:bg-foreground/10 items-center shrink-0">
                         {t('live.view_profile')}
                     </Link>
                     {user?.id ? (
@@ -325,7 +310,7 @@ export default function AudienceLivePage() {
                     <span className="text-xs font-black text-amber-400/70 uppercase tracking-widest">{t('common.points')}:</span>
                     <span className="text-xs font-mono font-black text-amber-400">{userPoints.toLocaleString()}P</span>
                 </div>
-                <button onClick={() => setShowChargeModal(true)} className="text-[8px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20 font-black uppercase">{t('common.charge')} (TEST)</button>
+                <button onClick={() => setShowChargeModal(true)} className="text-[8px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20 font-black uppercase">{t('common.charge')}</button>
             </div>
 
             {/* Main content area - Responsive Layout */}
@@ -354,8 +339,8 @@ export default function AudienceLivePage() {
                                 </div>
                                 <div className={`space-y-3 ${chatStatus === 'open' ? 'max-h-[300px] lg:max-h-[400px] overflow-y-auto custom-scrollbar pr-1' : ''}`}>
                                     {performance.songs?.length > 0 ? (
-                                        performance.songs.map((s: any, i: number) => {
-                                            const isLive = s.status !== 'completed' && i === performance.songs.findIndex((x: any) => x.status !== 'completed')
+                                        performance.songs.map((s, i) => {
+                                            const isLive = s.status !== 'completed' && i === performance.songs.findIndex((x) => x.status !== 'completed')
                                             return (
                                                 <div key={i} className={`group p-4 rounded-2xl border transition-all duration-500 ${s.status === 'completed' ? 'bg-foreground/5 border-border text-foreground/60' : 'bg-card border-border shadow-lg shadow-black/20 hover:border-indigo-500/30'}`}>
                                                     <div className="flex justify-between items-center">
@@ -376,14 +361,23 @@ export default function AudienceLivePage() {
 
                             <GoogleAd slot="audience_live_mid" className="opacity-30 scale-90 hidden md:block" />
 
-                            {/* Chat placeholder when chat is closed (mobile/tablet) */}
+                            {/* Chat placeholder when chat is closed - show sponsor buttons here */}
                             {chatStatus !== 'open' && (
                                 <div className="flex-1 flex flex-col items-center justify-center p-12 bg-foreground/5 rounded-[48px] border border-dashed border-border text-center min-h-[300px] italic shadow-inner">
                                     <div className="w-20 h-20 bg-foreground/10 rounded-full flex items-center justify-center mb-6 opacity-30 shadow-2xl"><MessageSquareOff className="w-10 h-10 text-foreground" /></div>
                                     <p className="text-foreground/70 text-xs font-black uppercase tracking-[0.3em]">{t('chat.closed_placeholder')}</p>
                                     <p className="text-foreground/60 text-[11px] mt-3 max-w-[240px] font-medium leading-relaxed">{t('live.chat_ready_desc')}</p>
-                                </div>
-                            )}
+                                     {/* Sponsor buttons in chat placeholder area - when chat is closed */}
+                         <div className="flex gap-2 w-full max-w-xs mt-6">
+                             <button onClick={() => handleSponsor(100)} disabled={isSponsoring} className="flex-1 bg-amber-500 text-black py-3 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl hover:bg-amber-400 hover:scale-[1.02] active:scale-95 transition-all border border-amber-400/50 italic flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                                 {isSponsoring ? '...' : <><Heart className="w-4 h-4 fill-current" /> {t('live.sponsor_btn')} (100P)</>}
+                             </button>
+                             <button onClick={handleWatchAdSponsor} disabled={isSponsoring} className="flex-1 bg-emerald-500 text-white py-3 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl hover:bg-emerald-400 hover:scale-[1.02] active:scale-95 transition-all border border-emerald-400/50 italic flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                                 {isSponsoring ? '...' : <><Tv className="w-4 h-4 fill-current" /> {t('live.sponsor_ad_btn')}</>}
+                             </button>
+                         </div>
+                     </div>
+                 )}
                         </div>
                     )}
                 </div>
@@ -406,24 +400,13 @@ export default function AudienceLivePage() {
                             className="flex-1 !rounded-none !border-0"
                             onViewingCountChange={setViewingCount}
                             onMessagesChange={handleMessagesChange}
+                            onSponsor={(amount) => handleSponsor(amount)}
+                            onWatchAdSponsor={handleWatchAdSponsor}
+                            isSponsoring={isSponsoring}
                         />
                     </div>
                 )}
             </main>
-
-            {/* Sponsor buttons - Fixed bottom */}
-            {!isCompleted && (
-                <div className="fixed bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-background via-background/90 to-transparent flex justify-center z-40 pointer-events-none">
-                    <div className="flex gap-2 w-full max-w-lg pointer-events-auto">
-                        <button onClick={() => handleSponsor(500)} disabled={isSponsoring} className="flex-1 bg-amber-500 text-black py-4 rounded-2xl font-black text-xs uppercase tracking-widest shadow-2xl hover:bg-amber-400 hover:scale-[1.02] active:scale-95 transition-all border border-amber-400/50 italic flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
-                            {isSponsoring ? '...' : <><Heart className="w-4 h-4 fill-current" /> {t('live.sponsor_btn')} (500P)</>}
-                        </button>
-                        <button onClick={handleWatchAdSponsor} disabled={isSponsoring} className="flex-1 bg-emerald-500 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest shadow-2xl hover:bg-emerald-400 hover:scale-[1.02] active:scale-95 transition-all border border-emerald-400/50 italic flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
-                            {isSponsoring ? '...' : <><Tv className="w-4 h-4 fill-current" /> {t('live.sponsor_ad_btn') || '광고보고 후원'}</>}
-                        </button>
-                    </div>
-                </div>
-            )}
 
             {showEndModal && (
                 <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
@@ -476,9 +459,9 @@ export default function AudienceLivePage() {
             )}
 
             <SongRequestModal isOpen={showRequestModal} onClose={() => setShowRequestModal(false)} onSubmit={handleSongRequest} />
-            { (user?.id || (typeof window !== 'undefined' && localStorage.getItem('busking_fan_id'))) && (
+            {user?.id && (
                 <PointChargeModal
-                    userId={user?.id || (typeof window !== 'undefined' ? localStorage.getItem('busking_fan_id')! : '')}
+                    userId={user.id}
                     isOpen={showChargeModal}
                     onClose={() => setShowChargeModal(false)}
                     onSuccess={(newPoints) => setUserPoints(newPoints)}

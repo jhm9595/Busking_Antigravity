@@ -3,7 +3,7 @@ import { nowKST, toKSTISOString } from '@/lib/kst-time'
 import type { Prisma } from '@prisma/client'
 
 const DEMO_SINGER_ID = 'demo-singer-001'
-const DEMO_SINGER_EMAIL = 'demo@minimic.app'
+const DEMO_SINGER_EMAIL = 'demo@minimic.minibig.pw'
 
 export interface DemoData {
   singerId: string
@@ -124,7 +124,7 @@ async function generateDemoPerformances(
           create: demoSongs.slice(0, 4).map((song, index) => ({
             songId: song.id,
             order: index,
-            status: index === 0 ? 'live' : 'planned'
+            status: 'pending'
           }))
         }
       },
@@ -146,7 +146,7 @@ async function generateDemoPerformances(
           create: demoSongs.slice(2, 5).map((song, index) => ({
             songId: song.id,
             order: index,
-            status: 'planned'
+            status: 'pending'
           }))
         }
       },
@@ -168,7 +168,7 @@ async function generateDemoPerformances(
           create: demoSongs.slice(4, 6).map((song, index) => ({
             songId: song.id,
             order: index,
-            status: 'planned'
+            status: 'pending'
           }))
         }
       },
@@ -179,7 +179,20 @@ async function generateDemoPerformances(
   return created.map((item) => item.id)
 }
 
+// The reset endpoint is public (the demo has no login), so it is throttled:
+// demo data younger than this is reused instead of being rebuilt.
+const DEMO_RESET_COOLDOWN_MS = 60 * 1000
+
 export async function resetDemoData(): Promise<DemoData> {
+  const latest = await prisma.performance.findFirst({
+    where: { singerId: DEMO_SINGER_ID },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true }
+  })
+  if (latest && Date.now() - latest.createdAt.getTime() < DEMO_RESET_COOLDOWN_MS) {
+    return ensureDemoData()
+  }
+
   const singerId = await ensureDemoSinger()
 
   // First, ensure songs exist (they need to exist before performances reference them)

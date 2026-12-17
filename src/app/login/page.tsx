@@ -53,7 +53,7 @@ export default function LoginPage() {
             console.log(`Checking env: ${process.env.NEXT_PUBLIC_SUPABASE_URL ? 'URL OK' : 'URL Missing'}`)
 
             const { data, error } = await supabase.auth.signInWithOAuth({
-                provider: provider as any,
+                provider,
                 options: {
                     redirectTo: `${location.origin}/auth/callback`,
                     queryParams: {
@@ -67,9 +67,9 @@ export default function LoginPage() {
                 console.error('Supabase OAuth Error:', error)
                 alert(`Login Failed: ${error.message}`)
             }
-        } catch (e: any) {
+        } catch (e) {
             console.error('Unexpected Error:', e)
-            alert(`An unexpected error occurred: ${e.message}`)
+            alert(`An unexpected error occurred: ${e instanceof Error ? e.message : String(e)}`)
         }
     }
 
@@ -183,7 +183,15 @@ export default function LoginPage() {
     )
 }
 
-function RoleButton({ current, target, setRole, icon, label }: any) {
+type Role = 'audience' | 'singer' | 'venue'
+
+function RoleButton({ current, target, setRole, icon, label }: {
+    current: Role
+    target: Role
+    setRole: (role: Role) => void
+    icon: React.ReactNode
+    label: string
+}) {
     const isSelected = current === target
     return (
         <button
@@ -208,7 +216,12 @@ function RoleButton({ current, target, setRole, icon, label }: any) {
     )
 }
 
-function SocialButton({ provider, onClick, label, color }: any) {
+function SocialButton({ provider, onClick, label, color }: {
+    provider: string
+    onClick: () => void
+    label: string
+    color: string
+}) {
     return (
         <button
             type="button"

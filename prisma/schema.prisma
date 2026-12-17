@@ -10,60 +10,84 @@ datasource db {
 }
 
 model Admin {
-  id              String    @id @default(cuid())
-  email           String    @unique
-  role            String    @default("admin") // "super_admin", "moderator"
-  permissions     String?   // JSON string for granular permissions
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
-  
+  id          String   @id @default(cuid())
+  email       String   @unique
+  role        String   @default("admin")
+  permissions String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
   @@map("admins")
 }
 
 model Venue {
-  id              String    @id @default(cuid())
-  name            String
-  address         String?
-  lat             Float?
-  lng             Float?
-  ownerId        String?   @map("owner_id")
-  isVerified      Boolean   @default(false) @map("is_verified")
-  description     String?
-  images          String?   // JSON array of image URLs
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
-  
+  id          String   @id @default(cuid())
+  name        String
+  address     String?
+  lat         Float?
+  lng         Float?
+  ownerId     String?  @map("owner_id")
+  isVerified  Boolean  @default(false) @map("is_verified")
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  images      String?
+
+  @@index([ownerId])
   @@map("venues")
 }
 
 model Profile {
-  id         String   @id
-  email      String?
-  role       String   @default("audience")
-  nickname   String?
-  avatarUrl  String?  @map("avatar_url")
-  points     Int      @default(0) // Added for point system
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
-  
-  singer     Singer?
-  transactions PointTransaction[] // Relation to transactions
-  
+  id            String             @id
+  email         String?
+  role          String             @default("audience")
+  nickname      String?
+  avatarUrl     String?            @map("avatar_url")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+  points        Int                @default(0)
+  transactions  PointTransaction[]
+  paymentOrders PaymentOrder[]
+  singer        Singer?
+
   @@map("profiles")
 }
 
 model PointTransaction {
-  id            String   @id @default(cuid())
-  profileId     String   @map("profile_id")
-  amount        Int      // Positive for earning/charging, negative for spending
-  type          String   // "CHARGE", "SPONSORSHIP", "CHAT_OPEN", "REWARD", "AD_REWARD"
-  description   String?
-  targetSingerId String?  @map("target_singer_id") // For sponsorship tracking
-  createdAt     DateTime @default(now()) @map("created_at")
-  
-  profile       Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  
+  id             String   @id @default(cuid())
+  profileId      String   @map("profile_id")
+  amount         Int
+  type           String
+  description    String?
+  targetSingerId String?  @map("target_singer_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  profile        Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, type, createdAt])
   @@map("point_transactions")
+}
+
+/// One row per point purchase. Price and points are fixed server-side when the
+/// order is created; the approval step credits exactly what is stored here.
+model PaymentOrder {
+  id         String    @id @default(cuid())
+  profileId  String    @map("profile_id")
+  provider   String    @default("kakao")
+  packageId  String    @map("package_id")
+  /// Price in KRW
+  amount     Int
+  points     Int
+  /// ready | approving | approved | failed | canceled
+  status     String    @default("ready")
+  /// Provider transaction id
+  tid        String?
+  returnPath String?   @map("return_path")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  approvedAt DateTime? @map("approved_at")
+  profile    Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, createdAt])
+  @@map("payment_orders")
 }
 
 model Singer {
@@ -78,14 +102,15 @@ model Singer {
   bottomColor     String?          @map("bottom_color")
   isVerified      Boolean          @default(false) @map("is_verified")
   fanCount        Int              @default(0) @map("fan_count")
-  dashboardConfig  String?          @map("dashboard_config") // JSON config for dashboard layout
   createdAt       DateTime         @default(now()) @map("created_at")
+  dashboardConfig String?          @map("dashboard_config")
   bookingRequests BookingRequest[]
   follows         Follow[]
   performances    Performance[]
   profile         Profile          @relation(fields: [id], references: [id])
   songs           Song[]
-  
+
+  @@index([teamId])
   @@map("singers")
 }
 
@@ -96,11 +121,12 @@ model Song {
   artist           String
   youtubeUrl       String?           @map("youtube_url")
   tags             String?
-  createdAt        DateTime          @default(now()) @map("created_at")
   isRepertoire     Boolean           @default(true) @map("is_repertoire")
+  createdAt        DateTime          @default(now()) @map("created_at")
   performanceSongs PerformanceSong[]
   singer           Singer            @relation(fields: [singerId], references: [id])
-  
+
+  @@index([singerId, isRepertoire])
   @@map("songs")
 }
 
@@ -118,13 +144,15 @@ model Performance {
   streamingEnabled Boolean           @default(false) @map("streaming_enabled")
   chatCostPerHour  Int               @default(0) @map("chat_cost_per_hour")
   expectedAudience Int               @default(0) @map("expected_audience")
+  chatCapacity     Int               @default(50) @map("chat_capacity")
   status           String            @default("scheduled")
   createdAt        DateTime          @default(now()) @map("created_at")
-  chatCapacity     Int               @default(50) @map("chat_capacity")
   performanceSongs PerformanceSong[]
   singer           Singer            @relation(fields: [singerId], references: [id])
   songRequests     SongRequest[]
-  
+
+  @@index([singerId, status, startTime])
+  @@index([status, startTime])
   @@map("performances")
 }
 
@@ -135,8 +163,9 @@ model PerformanceSong {
   status        String      @default("pending")
   performance   Performance @relation(fields: [performanceId], references: [id], onDelete: Cascade)
   song          Song        @relation(fields: [songId], references: [id], onDelete: Cascade)
-  
+
   @@id([performanceId, songId])
+  @@index([songId])
   @@map("performance_songs")
 }
 
@@ -149,7 +178,8 @@ model SongRequest {
   createdAt     DateTime    @default(now()) @map("created_at")
   requesterName String      @default("Anonymous") @map("requester_name")
   performance   Performance @relation(fields: [performanceId], references: [id], onDelete: Cascade)
-  
+
+  @@index([performanceId, createdAt])
   @@map("song_requests")
 }
 
@@ -166,7 +196,8 @@ model BookingRequest {
   status        String    @default("pending")
   createdAt     DateTime  @default(now()) @map("created_at")
   singer        Singer    @relation(fields: [singerId], references: [id])
-  
+
+  @@index([singerId, createdAt])
   @@map("booking_requests")
 }
 
@@ -176,7 +207,8 @@ model Follow {
   fanId     String   @map("fan_id")
   createdAt DateTime @default(now()) @map("created_at")
   singer    Singer   @relation(fields: [singerId], references: [id], onDelete: Cascade)
-  
+
   @@unique([singerId, fanId])
+  @@index([fanId])
   @@map("follows")
 }

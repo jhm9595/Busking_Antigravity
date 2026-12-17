@@ -1,37 +1,21 @@
 import { formatLocal as formatLocalTimeString } from '@/lib/kst-time';
+import { resolvePerformanceStatus } from '@/lib/performance-lifecycle';
 
-export type PerformanceStatus = 'planned' | 'scheduled' | 'live' | 'completed' | 'cancelled' | 'canceled';
+export type PerformanceStatus = 'planned' | 'scheduled' | 'live' | 'completed' | 'canceled';
 
 /**
- * Determines the effective status of a performance by comparing the DB status 
- * with the current time.
+ * Effective status of a performance right now. Delegates to the shared resolver
+ * so the UI and the API always agree (e.g. a performance past its end time is
+ * 'completed' everywhere, and 'cancelled'/'canceled' are one status).
  */
 export function getEffectiveStatus(performance: {
     status: string;
     startTime: string | Date;
     endTime?: string | Date | null;
 }): PerformanceStatus {
-    const now = new Date();
     const start = new Date(performance.startTime);
     const end = performance.endTime ? new Date(performance.endTime) : null;
-    const dbStatus = performance.status as PerformanceStatus;
-
-    // If cancelled or completed in DB, respect that first
-    if (dbStatus === 'cancelled' || dbStatus === 'canceled' || dbStatus === 'completed') {
-        return dbStatus;
-    }
-
-    // If DB says live, keep it live
-    if (dbStatus === 'live') {
-        return 'live';
-    }
-
-    // If DB says planned or scheduled but time has passed start, it's effectively live
-    if ((dbStatus === 'planned' || dbStatus === 'scheduled') && now >= start) {
-        return 'live';
-    }
-
-    return dbStatus;
+    return resolvePerformanceStatus(start, end, performance.status).status;
 }
 
 /**

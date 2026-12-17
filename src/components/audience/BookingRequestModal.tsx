@@ -3,10 +3,20 @@ import React, { useState } from 'react'
 import { X } from 'lucide-react'
 import { DateInputField, SelectField, TextInputField, TextareaField } from '@/components/common/FormFields'
 
+export interface BookingRequestFormData {
+    requesterName: string
+    contactInfo: string
+    eventType: string
+    eventDate: string
+    location: string
+    budget: string
+    message: string
+}
+
 interface BookingRequestModalProps {
     isOpen: boolean
     onClose: () => void
-    onSubmit: (data: any) => Promise<void>
+    onSubmit: (data: BookingRequestFormData) => Promise<void>
     singerName: string
 }
 
@@ -15,7 +25,7 @@ import { useLanguage } from '@/contexts/LanguageContext'
 export default function BookingRequestModal({ isOpen, onClose, onSubmit, singerName }: BookingRequestModalProps) {
     const { t } = useLanguage()
     const [isSubmitting, setIsSubmitting] = useState(false)
-    const [formData, setFormData] = useState({
+    const [formData, setFormData] = useState<BookingRequestFormData>({
         requesterName: '',
         contactInfo: '',
         eventType: 'wedding',
