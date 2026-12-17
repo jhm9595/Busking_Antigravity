@@ -67,5 +67,5 @@ jobs:
             NODE_ENV=production
             REDIS_URL=${{ secrets.REDIS_URL }}
             REALTIME_CONTROL_TOKEN_SECRET=${{ secrets.REALTIME_CONTROL_TOKEN_SECRET }}
-            ALLOWED_ORIGINS=${{ vars.REALTIME_ALLOWED_ORIGINS || 'https://minimic.minibig.pw,https://busking.minibig.pw' }}
+            ALLOWED_ORIGINS=${{ vars.REALTIME_ALLOWED_ORIGINS || 'https://minimic.minibig.pw;https://busking.minibig.pw' }}
           flags: '--allow-unauthenticated --port=4000 --concurrency=80 --cpu=1 --memory=512Mi'
