@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "/",
   },
-  title: "minimic",
+  title: "MiniMic",
   description: "Street performance revolution",
   icons: {
     icon: [
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     apple: [{ url: "/apple-icon.png", type: "image/png" }],
   },
   openGraph: {
-    title: "minimic",
+    title: "MiniMic",
     description: "Street performance revolution",
     images: [
       {
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "minimic",
+    title: "MiniMic",
     description: "Street performance revolution",
     images: ["/twitter-image.png"],
   },
