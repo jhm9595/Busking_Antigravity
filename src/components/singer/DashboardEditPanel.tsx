@@ -90,7 +90,7 @@ export default function DashboardEditPanel({
                         ))}
                     </div>
                 ) : (
-                    <p className="text-xs text-muted-foreground/60 italic font-medium py-1">
+                    <p className="text-xs text-muted-foreground italic font-medium py-1">
                         {t('dashboard.edit.no_hidden_widgets')}
                     </p>
                 )}

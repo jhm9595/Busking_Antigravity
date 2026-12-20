@@ -67,7 +67,7 @@ export default function FollowersList({ singerId }: FollowersListProps) {
                                         {f.avatarUrl ? (
                                             <img src={f.avatarUrl} alt={f.nickname || 'Fan'} className="w-full h-full object-cover" />
                                         ) : (
-                                            <div className="w-full h-full flex items-center justify-center text-muted-foreground/50">
+                                            <div className="w-full h-full flex items-center justify-center text-muted-foreground">
                                                 <User className="w-6 h-6" />
                                             </div>
                                         )}

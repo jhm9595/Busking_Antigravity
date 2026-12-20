@@ -433,7 +433,7 @@ function LivePerformanceContent() {
                         <LayoutDashboard className="w-5 h-5 text-primary" />
                     </button>
                     <div className="min-w-0">
-                        <h1 className="text-lg md:text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-gray-400 truncate tracking-tight">{performance.title}</h1>
+                        <h1 className="text-lg md:text-xl font-black text-foreground truncate tracking-tight">{performance.title}</h1>
                         <div className="flex items-center gap-2 text-[10px] md:text-xs">
                             <span className={`inline-flex items-center px-2 py-0.5 rounded-full border ${realtimeStatus === 'connected' ? 'bg-green-500/10 border-green-500/20 text-success' : 'bg-red-500/10 border-red-500/20 text-error'}`}>
                                 <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${realtimeStatus === 'connected' ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]' : 'bg-red-500 animate-pulse'}`}></span>
@@ -449,7 +449,7 @@ function LivePerformanceContent() {
                     </div>
                 </div>
                 <div className="flex gap-2">
-                    <div className="hidden lg:flex flex-col items-end justify-center px-4 border-r border-border bg-black/20 rounded-xl mr-2">
+                    <div className="hidden lg:flex flex-col items-end justify-center px-4 border-r border-border bg-foreground/5 rounded-xl mr-2">
                         <div className="flex items-center gap-1.5 text-warning">
                             <Coins className="w-3.5 h-3.5" />
                             <span className="text-sm font-mono font-black">{userPoints.toLocaleString()}P</span>
@@ -912,7 +912,7 @@ function LivePerformanceContent() {
                                 <MessageCircle className="w-8 h-8 text-primary animate-pulse" />
                             </div>
                             <h3 className="text-xl font-black text-foreground mb-2">{t('live.end_performance')}</h3>
-                            <p className="text-muted text-sm mb-6">{t('live.end_performance_desc')}</p>
+                            <p className="text-muted-foreground text-sm mb-6">{t('live.end_performance_desc')}</p>
                             <div className="flex flex-col gap-3">
                                 <button
                                     onClick={async () => {

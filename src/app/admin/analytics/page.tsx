@@ -36,7 +36,7 @@ export default function AdminAnalyticsPage() {
       <div className="bg-card rounded-3xl border border-border p-6">
         <h3 className="text-xl font-bold mb-4">Performance Trends</h3>
         <div className="h-64 bg-card/50 rounded-xl flex items-center justify-center text-muted-foreground">
-          <BarChart3 className="w-12 h-12 text-muted-foreground/50" />
+          <BarChart3 className="w-12 h-12 text-muted-foreground" />
           <span className="ml-2">Chart placeholder - integrate recharts or chart library</span>
         </div>
       </div>

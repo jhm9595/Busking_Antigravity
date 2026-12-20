@@ -273,13 +273,13 @@ export default function AudienceLivePage() {
                         </div>
                         <div className="flex flex-col">
                             <span className="font-black text-sm text-foreground group-hover:text-primary transition-colors leading-tight uppercase italic hidden sm:block">{singer?.stageName || t('common.singer_fallback')}</span>
-                            <span className="text-[11px] text-foreground/50 font-bold uppercase tracking-widest italic">{realtimeStatus === 'connected' ? t('live.status_live') : t('live.status_syncing')}</span>
+                            <span className="text-[11px] text-muted-foreground font-bold uppercase tracking-widest italic">{realtimeStatus === 'connected' ? t('live.status_live') : t('live.status_syncing')}</span>
                         </div>
                     </Link>
                 </div>
                 <div className="flex gap-2 items-center">
                     <div className="hidden sm:flex flex-col items-end justify-center px-3 bg-foreground/5 rounded-xl border border-border shrink-0">
-                        <span className="text-[8px] font-black text-warning/50 uppercase tracking-widest leading-none mb-1">{t('common.points')}</span>
+                        <span className="text-[8px] font-black text-warning uppercase tracking-widest leading-none mb-1">{t('common.points')}</span>
                         <span className="text-xs font-mono font-black text-warning leading-none">{userPoints.toLocaleString()}P</span>
                     </div>
                     <Link href={`/singer/${singer?.id}`} className="hidden md:flex px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all active:scale-95 shadow-lg italic bg-foreground/5 text-foreground/70 border border-border hover:bg-foreground/10 items-center shrink-0">
@@ -320,10 +320,10 @@ export default function AudienceLivePage() {
                     {isCompleted ? (
                         <div className="h-full flex flex-col items-center justify-center text-center py-12 animate-in fade-in zoom-in duration-500 italic">
                             <div className="w-20 h-20 bg-card border border-border rounded-full flex items-center justify-center mb-6 shadow-2xl">
-                                <Archive className="w-10 h-10 text-foreground/60" />
+                                <Archive className="w-10 h-10 text-muted-foreground" />
                             </div>
                             <h2 className="text-2xl font-black mb-2 text-foreground">{t('live.ended_title')}</h2>
-                            <p className="text-foreground/50 mb-10 max-w-[240px] leading-relaxed">{t('live.ended_desc')}</p>
+                            <p className="text-muted-foreground mb-10 max-w-[240px] leading-relaxed">{t('live.ended_desc')}</p>
                             <Link href={`/singer/${singer?.id}`} className="w-full max-w-xs bg-primary py-4 rounded-2xl font-black shadow-xl shadow-primary/20 hover:scale-105 active:scale-95 transition-all text-sm uppercase tracking-widest">{t('live.view_singer_profile')}</Link>
                         </div>
                     ) : (
@@ -334,7 +334,7 @@ export default function AudienceLivePage() {
                                     <h2 className="text-md font-black flex items-center gap-3 italic uppercase tracking-wider"><Music className="w-5 h-5 text-primary" />{t('performance.details.setlist_title')}</h2>
                                     <div className="flex items-center gap-2">
                                         <button onClick={() => setShowRequestModal(true)} className="bg-primary/10 hover:bg-primary/20 text-primary px-3 py-1.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all border border-primary/30 italic flex items-center gap-2 shadow-lg"><Music className="w-3 h-3" /> {t('song_request.title')}</button>
-                                        <span className="text-xs font-black bg-foreground/5 px-2.5 py-1 rounded-full text-foreground/50 uppercase tracking-widest italic">{performance.songs?.length || 0} {t('live.tracks')}</span>
+                                        <span className="text-xs font-black bg-foreground/5 px-2.5 py-1 rounded-full text-muted-foreground uppercase tracking-widest italic">{performance.songs?.length || 0} {t('live.tracks')}</span>
                                     </div>
                                 </div>
                                 <div className={`space-y-3 ${chatStatus === 'open' ? 'max-h-[300px] lg:max-h-[400px] overflow-y-auto custom-scrollbar pr-1' : ''}`}>
@@ -342,11 +342,11 @@ export default function AudienceLivePage() {
                                         performance.songs.map((s, i) => {
                                             const isLive = s.status !== 'completed' && i === performance.songs.findIndex((x) => x.status !== 'completed')
                                             return (
-                                                <div key={i} className={`group p-4 rounded-2xl border transition-all duration-500 ${s.status === 'completed' ? 'bg-foreground/5 border-border text-foreground/60' : 'bg-card border-border shadow-lg shadow-black/20 hover:border-primary/30'}`}>
+                                                <div key={i} className={`group p-4 rounded-2xl border transition-all duration-500 ${s.status === 'completed' ? 'bg-foreground/5 border-border text-muted-foreground' : 'bg-card border-border shadow-lg shadow-black/20 hover:border-primary/30'}`}>
                                                     <div className="flex justify-between items-center">
                                                         <div className="min-w-0">
                                                             <p className="font-black text-base flex items-center gap-3 truncate text-foreground uppercase italic tracking-tight group-hover:text-primary transition-colors">{s.title}{s.status === 'completed' && <Check className="w-4 h-4 text-success" />}</p>
-                                                            <p className="text-xs font-bold text-foreground/50 uppercase tracking-[0.2em] mt-0.5">{s.artist}</p>
+                                                            <p className="text-xs font-bold text-muted-foreground uppercase tracking-[0.2em] mt-0.5">{s.artist}</p>
                                                         </div>
                                                         {isLive && <span className="text-[8px] bg-red-600 text-white px-2.5 py-1 rounded-full font-black animate-pulse shadow-lg shadow-red-600/40 border border-red-500 tracking-tighter">{t('live.badge_now')}</span>}
                                                     </div>
@@ -354,7 +354,7 @@ export default function AudienceLivePage() {
                                             )
                                         })
                                     ) : (
-                                        <div className="p-10 text-center text-xs text-foreground/40 bg-foreground/5 border border-dashed border-border rounded-[24px] italic font-bold">{t('performance.details.empty_setlist')}</div>
+                                        <div className="p-10 text-center text-xs text-muted-foreground bg-foreground/5 border border-dashed border-border rounded-[24px] italic font-bold">{t('performance.details.empty_setlist')}</div>
                                     )}
                                 </div>
                             </section>
@@ -366,7 +366,7 @@ export default function AudienceLivePage() {
                                 <div className="flex-1 flex flex-col items-center justify-center p-12 bg-foreground/5 rounded-[48px] border border-dashed border-border text-center min-h-[300px] italic shadow-inner">
                                     <div className="w-20 h-20 bg-foreground/10 rounded-full flex items-center justify-center mb-6 opacity-30 shadow-2xl"><MessageSquareOff className="w-10 h-10 text-foreground" /></div>
                                     <p className="text-foreground/70 text-xs font-black uppercase tracking-[0.3em]">{t('chat.closed_placeholder')}</p>
-                                    <p className="text-foreground/60 text-[11px] mt-3 max-w-[240px] font-medium leading-relaxed">{t('live.chat_ready_desc')}</p>
+                                    <p className="text-muted-foreground text-[11px] mt-3 max-w-[240px] font-medium leading-relaxed">{t('live.chat_ready_desc')}</p>
                                      {/* Sponsor buttons in chat placeholder area - when chat is closed */}
                          <div className="flex gap-2 w-full max-w-xs mt-6">
                              <button onClick={() => handleSponsor(100)} disabled={isSponsoring} className="flex-1 bg-amber-500 text-black py-3 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl hover:bg-amber-400 hover:scale-[1.02] active:scale-95 transition-all border border-amber-400/50 italic flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
@@ -416,7 +416,7 @@ export default function AudienceLivePage() {
                                 <MessageSquare className="w-8 h-8 text-primary" />
                             </div>
                             <h3 className="text-xl font-black text-foreground mb-2">{t('live.end_performance')}</h3>
-                            <p className="text-muted text-sm mb-6">{t('live.end_performance_desc')}</p>
+                            <p className="text-muted-foreground text-sm mb-6">{t('live.end_performance_desc')}</p>
                             <div className="flex flex-col gap-3">
                                 <button
                                     onClick={() => {
@@ -446,10 +446,10 @@ export default function AudienceLivePage() {
                 <div className="fixed inset-0 z-[100] bg-background/98 backdrop-blur-3xl flex flex-col items-center justify-center p-10 text-center animate-in fade-in duration-1000 italic">
                     <div className="w-24 h-24 bg-primary/10 rounded-full flex items-center justify-center mb-8 border border-primary/20 shadow-[0_0_60px_rgba(79,70,229,0.2)]"><Archive className="w-10 h-10 text-primary" /></div>
                     <h2 className="text-3xl font-black mb-4 text-foreground uppercase tracking-tighter">{t('live.ended_title')}</h2>
-                    <p className="text-foreground/50 mb-14 max-w-[280px] leading-relaxed">{t('live.ended_desc')}</p>
+                    <p className="text-muted-foreground mb-14 max-w-[280px] leading-relaxed">{t('live.ended_desc')}</p>
                     <div className="bg-foreground/5 border border-border px-12 py-8 rounded-[40px] mb-14 relative shadow-2xl">
                         <span className="text-6xl font-mono font-black text-transparent bg-clip-text bg-gradient-to-b from-primary to-primary/60">{redirectCountdown}</span>
-                        <p className="text-xs font-black text-foreground/60 uppercase tracking-[0.2em] mt-3">{t('live.redirecting')}</p>
+                        <p className="text-xs font-black text-muted-foreground uppercase tracking-[0.2em] mt-3">{t('live.redirecting')}</p>
                     </div>
                     <div className="flex flex-col gap-4 w-full max-w-[280px]">
                         <button onClick={() => setShowRedirectionModal(false)} className="bg-foreground/5 py-5 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-foreground/10 transition-all border border-border">{t('live.stay_here')}</button>

@@ -201,7 +201,7 @@ export default function ExplorePage() {
                             <div className="flex md:hidden h-11 items-center bg-accent border border-border rounded-xl p-1" role="group" aria-label={t('home.view_map') + ' / ' + t('home.view_list')}>
                                 <button
                                     onClick={() => setViewMode('map')}
-                                    className={`h-full w-10 flex items-center justify-center rounded-lg transition-all ${viewMode === 'map' ? 'bg-card shadow text-primary' : 'text-muted'}`}
+                                    className={`h-full w-10 flex items-center justify-center rounded-lg transition-all ${viewMode === 'map' ? 'bg-card shadow text-primary' : 'text-muted-foreground'}`}
                                     title={t('home.view_map')}
                                     aria-label={t('home.view_map')}
                                     aria-pressed={viewMode === 'map'}
@@ -210,7 +210,7 @@ export default function ExplorePage() {
                                 </button>
                                 <button
                                     onClick={() => setViewMode('grid')}
-                                    className={`h-full w-10 flex items-center justify-center rounded-lg transition-all ${viewMode === 'grid' ? 'bg-card shadow text-primary' : 'text-muted'}`}
+                                    className={`h-full w-10 flex items-center justify-center rounded-lg transition-all ${viewMode === 'grid' ? 'bg-card shadow text-primary' : 'text-muted-foreground'}`}
                                     title={t('home.view_list')}
                                     aria-label={t('home.view_list')}
                                     aria-pressed={viewMode === 'grid'}
@@ -232,14 +232,14 @@ export default function ExplorePage() {
                             {isAuthenticated ? (
                                 <button
                                     onClick={handleLogout}
-                                    className="h-11 w-11 flex items-center justify-center border border-border rounded-xl hover:bg-accent text-muted transition-all active:scale-95"
+                                    className="h-11 w-11 flex items-center justify-center border border-border rounded-xl hover:bg-accent text-muted-foreground transition-all active:scale-95"
                                     title="Logout"
                                     aria-label="Logout"
                                 >
                                     <LogOut className="w-4 h-4" />
                                 </button>
                             ) : (
-                                <div className="hidden md:flex items-center gap-2 text-xs text-muted opacity-60">
+                                <div className="hidden md:flex items-center gap-2 text-xs text-muted-foreground opacity-60">
                                     <span className="font-medium">{t('home.guest_notice')}</span>
                                 </div>
                             )}
@@ -253,21 +253,21 @@ export default function ExplorePage() {
                         <div className="flex flex-1 md:flex-none bg-accent rounded-xl p-1 md:shrink-0" role="group" aria-label={t('explore.filter_title')}>
                             <button
                                 onClick={() => setStatusFilter('live')}
-                                className={`flex-1 md:flex-none h-9 md:h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${statusFilter === 'live' ? 'bg-red-600 text-white shadow' : 'text-muted hover:text-foreground'}`}
+                                className={`flex-1 md:flex-none h-9 md:h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${statusFilter === 'live' ? 'bg-red-600 text-white shadow' : 'text-muted-foreground hover:text-foreground'}`}
                                 aria-pressed={statusFilter === 'live'}
                             >
                                 <Radio className="w-3.5 h-3.5 animate-pulse shrink-0" /><span>{t('home.filter_live')}</span>
                             </button>
                             <button
                                 onClick={() => setStatusFilter('scheduled')}
-                                className={`flex-1 md:flex-none h-9 md:h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${statusFilter === 'scheduled' ? 'bg-primary text-primary-foreground shadow' : 'text-muted hover:text-foreground'}`}
+                                className={`flex-1 md:flex-none h-9 md:h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${statusFilter === 'scheduled' ? 'bg-primary text-primary-foreground shadow' : 'text-muted-foreground hover:text-foreground'}`}
                                 aria-pressed={statusFilter === 'scheduled'}
                             >
                                 <Calendar className="w-3.5 h-3.5 shrink-0" /><span>{t('home.filter_scheduled')}</span>
                             </button>
                             <button
                                 onClick={() => setStatusFilter('all')}
-                                className={`flex-1 md:flex-none h-9 md:h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${statusFilter === 'all' ? 'bg-card shadow text-primary' : 'text-muted hover:text-foreground'}`}
+                                className={`flex-1 md:flex-none h-9 md:h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${statusFilter === 'all' ? 'bg-card shadow text-primary' : 'text-muted-foreground hover:text-foreground'}`}
                                 aria-pressed={statusFilter === 'all'}
                             >
                                 <ListFilter className="w-3.5 h-3.5 shrink-0" /><span>{t('home.filter_all')}</span>
@@ -277,7 +277,7 @@ export default function ExplorePage() {
                         <div className="hidden md:flex bg-accent rounded-xl p-1 shrink-0">
                             <button
                                 onClick={() => setViewMode('map')}
-                                className={`h-11 px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${viewMode === 'map' ? 'bg-card shadow text-primary' : 'text-muted'}`}
+                                className={`h-11 px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${viewMode === 'map' ? 'bg-card shadow text-primary' : 'text-muted-foreground'}`}
                                 title={t('home.view_map')}
                                 aria-label={t('home.view_map')}
                             >
@@ -285,7 +285,7 @@ export default function ExplorePage() {
                             </button>
                             <button
                                 onClick={() => setViewMode('grid')}
-                                className={`h-11 px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${viewMode === 'grid' ? 'bg-card shadow text-primary' : 'text-muted'}`}
+                                className={`h-11 px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${viewMode === 'grid' ? 'bg-card shadow text-primary' : 'text-muted-foreground'}`}
                                 title={t('home.view_list')}
                                 aria-label={t('home.view_list')}
                             >
@@ -349,7 +349,7 @@ export default function ExplorePage() {
                                                         <span className={`text-[11px] px-3 py-1 rounded-full font-black uppercase tracking-wider ${isLive ? 'bg-red-600 text-white animate-pulse shadow-lg shadow-red-600/30' : 'bg-primary/10 text-primary'}`}>
                                                             {isLive ? t('live.status_live') : t('home.status_scheduled')}
                                                         </span>
-                                                        <span className="text-[11px] font-bold text-muted font-mono">
+                                                        <span className="text-[11px] font-bold text-muted-foreground font-mono">
                                                             {formatKstLabel(perf.startTime)}
                                                         </span>
                                                     </div>

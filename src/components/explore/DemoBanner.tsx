@@ -32,7 +32,7 @@ export function DemoBanner({ onReset, onDismiss, isResetting }: DemoBannerProps)
             type="button"
             onClick={onDismiss}
             aria-label="Dismiss demo banner"
-            className="rounded-full p-1 text-foreground/60 hover:bg-background/70 hover:text-foreground"
+            className="rounded-full p-1 text-muted-foreground hover:bg-background/70 hover:text-foreground"
           >
             <X className="h-4 w-4" />
           </button>

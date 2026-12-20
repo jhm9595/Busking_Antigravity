@@ -65,7 +65,7 @@ export default function BannedWordsPanel({ words, onSave, disabled = false }: Ba
                     <button
                         type="submit"
                         disabled={disabled || saving || !draft.trim() || words.length >= MAX_WORDS}
-                        className="h-10 px-4 rounded-xl bg-primary text-xs font-black disabled:opacity-40"
+                        className="h-10 px-4 rounded-xl bg-primary text-primary-foreground text-xs font-black disabled:opacity-40"
                     >
                         {t('chat.banned_words_add')}
                     </button>

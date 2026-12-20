@@ -89,14 +89,14 @@ export default function BookingRequestsList({ userId }: { userId: string }) {
                                     <div className="flex flex-col gap-1">
                                         <span className="text-[9px] font-black text-muted-foreground uppercase tracking-widest italic">{t('booking.labels.date')}</span>
                                         <div className="flex items-center text-xs font-bold text-muted-foreground">
-                                            <Calendar className="w-3 h-3 mr-1.5 text-primary/50" />
+                                            <Calendar className="w-3 h-3 mr-1.5 text-primary" />
                                             {req.eventDate ? new Date(req.eventDate).toLocaleDateString() : t('booking.labels.tbd')}
                                         </div>
                                     </div>
                                     <div className="flex flex-col gap-1 text-right">
                                         <span className="text-[9px] font-black text-muted-foreground uppercase tracking-widest italic">{t('booking.labels.location')}</span>
                                         <div className="flex items-center justify-end text-xs font-bold text-muted-foreground">
-                                            <MapPin className="w-3 h-3 mr-1.5 text-warning/50" />
+                                            <MapPin className="w-3 h-3 mr-1.5 text-warning" />
                                             <span className="truncate">{req.location || t('booking.labels.tbd')}</span>
                                         </div>
                                     </div>
