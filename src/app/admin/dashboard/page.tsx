@@ -29,7 +29,7 @@ export default function AdminDashboard() {
           <Link href="/admin/venues" className="group">
             <div className="p-6 rounded-3xl border border-border bg-card hover:border-primary/40 hover:shadow-xl transition-all">
               <div className="flex items-center gap-3 mb-4">
-                <div className="p-3 rounded-2xl bg-green-500/10 text-green-400">
+                <div className="p-3 rounded-2xl bg-green-500/10 text-success">
                   <MapPin className="w-6 h-6" />
                 </div>
                 <h2 className="text-xl font-black">Venues</h2>
@@ -44,7 +44,7 @@ export default function AdminDashboard() {
           <Link href="/admin/analytics" className="group">
             <div className="p-6 rounded-3xl border border-border bg-card hover:border-primary/40 hover:shadow-xl transition-all">
               <div className="flex items-center gap-3 mb-4">
-                <div className="p-3 rounded-2xl bg-purple-500/10 text-purple-400">
+                <div className="p-3 rounded-2xl bg-primary/10 text-primary">
                   <BarChart3 className="w-6 h-6" />
                 </div>
                 <h2 className="text-xl font-black">Analytics</h2>
@@ -59,7 +59,7 @@ export default function AdminDashboard() {
           <Link href="/admin/moderation" className="group">
             <div className="p-6 rounded-3xl border border-border bg-card hover:border-primary/40 hover:shadow-xl transition-all">
               <div className="flex items-center gap-3 mb-4">
-                <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-400">
+                <div className="p-3 rounded-2xl bg-amber-500/10 text-warning">
                   <Shield className="w-6 h-6" />
                 </div>
                 <h2 className="text-xl font-black">Moderation</h2>
@@ -74,7 +74,7 @@ export default function AdminDashboard() {
           <Link href="/admin/live" className="group">
             <div className="p-6 rounded-3xl border border-border bg-card hover:border-primary/40 hover:shadow-xl transition-all">
               <div className="flex items-center gap-3 mb-4">
-                <div className="p-3 rounded-2xl bg-red-500/10 text-red-400">
+                <div className="p-3 rounded-2xl bg-red-500/10 text-error">
                   <Music className="w-6 h-6" />
                 </div>
                 <h2 className="text-xl font-black">Live Music</h2>

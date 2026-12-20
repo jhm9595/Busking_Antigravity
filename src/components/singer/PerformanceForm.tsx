@@ -365,7 +365,7 @@ export default function PerformanceForm({ singerId, allSongs, availablePoints, o
                         {t('performance.form.required_points').replace('{points}', costPreview.toLocaleString())}
                     </p>
                     {hasInsufficientPoints && (
-                        <p className="font-bold text-red-500">{t('performance.form.error_insufficient_points')}</p>
+                        <p className="font-bold text-error">{t('performance.form.error_insufficient_points')}</p>
                     )}
                 </div>
             )}

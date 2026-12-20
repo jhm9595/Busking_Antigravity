@@ -58,8 +58,8 @@ export default function BookingRequestsList({ userId }: { userId: string }) {
                                 <div className="space-y-1">
                                     <div className="flex items-center gap-2">
                                         <span className={`px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-widest ${
-                                            req.status === 'pending' ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' :
-                                            req.status === 'contacted' ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' :
+                                            req.status === 'pending' ? 'bg-amber-500/10 text-warning border border-amber-500/20' :
+                                            req.status === 'contacted' ? 'bg-emerald-500/10 text-success border border-emerald-500/20' :
                                             'bg-muted text-muted-foreground border border-border'
                                         }`}>
                                             {t(`booking.status.${req.status}`)}
@@ -68,12 +68,12 @@ export default function BookingRequestsList({ userId }: { userId: string }) {
                                             {new Date(req.createdAt).toLocaleDateString()}
                                         </span>
                                     </div>
-                                    <h3 className="text-base font-black text-foreground italic tracking-tight uppercase group-hover:text-indigo-400 transition-colors">
+                                    <h3 className="text-base font-black text-foreground italic tracking-tight uppercase group-hover:text-primary transition-colors">
                                         {req.requesterName || 'Anonymous Client'}
                                     </h3>
                                 </div>
                                 <div className="text-right">
-                                    <span className="inline-flex items-center text-[9px] font-black text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-2 py-1 rounded-lg uppercase tracking-widest">
+                                    <span className="inline-flex items-center text-[9px] font-black text-primary bg-primary/10 border border-primary/20 px-2 py-1 rounded-lg uppercase tracking-widest">
                                         {t(`booking.modal.types.${req.eventType}`) || req.eventType}
                                     </span>
                                 </div>
@@ -89,14 +89,14 @@ export default function BookingRequestsList({ userId }: { userId: string }) {
                                     <div className="flex flex-col gap-1">
                                         <span className="text-[9px] font-black text-muted-foreground uppercase tracking-widest italic">{t('booking.labels.date')}</span>
                                         <div className="flex items-center text-xs font-bold text-muted-foreground">
-                                            <Calendar className="w-3 h-3 mr-1.5 text-indigo-500/50" />
+                                            <Calendar className="w-3 h-3 mr-1.5 text-primary/50" />
                                             {req.eventDate ? new Date(req.eventDate).toLocaleDateString() : t('booking.labels.tbd')}
                                         </div>
                                     </div>
                                     <div className="flex flex-col gap-1 text-right">
                                         <span className="text-[9px] font-black text-muted-foreground uppercase tracking-widest italic">{t('booking.labels.location')}</span>
                                         <div className="flex items-center justify-end text-xs font-bold text-muted-foreground">
-                                            <MapPin className="w-3 h-3 mr-1.5 text-amber-500/50" />
+                                            <MapPin className="w-3 h-3 mr-1.5 text-warning/50" />
                                             <span className="truncate">{req.location || t('booking.labels.tbd')}</span>
                                         </div>
                                     </div>
@@ -104,7 +104,7 @@ export default function BookingRequestsList({ userId }: { userId: string }) {
 
                                 <div className="flex flex-col gap-1 pt-2 border-t border-border">
                                     <span className="text-[9px] font-black text-muted-foreground uppercase tracking-widest italic">{t('booking.labels.budget')}</span>
-                                    <p className="text-xs font-mono font-black text-emerald-400">{req.budget || t('booking.labels.not_specified')}</p>
+                                    <p className="text-xs font-mono font-black text-success">{req.budget || t('booking.labels.not_specified')}</p>
                                 </div>
 
                                 {req.message && (

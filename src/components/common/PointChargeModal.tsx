@@ -9,7 +9,7 @@ import { POINT_PACKAGES, type PointPackageDefinition } from '@/lib/point-package
 // Presentation only. Price and points are defined in point-packages.ts and
 // re-validated on the server when the order is created.
 const PACKAGE_STYLE: Record<PointPackageDefinition['id'], { icon: React.ElementType; color: string }> = {
-    starter: { icon: Zap, color: 'from-blue-500 to-indigo-500' },
+    starter: { icon: Zap, color: 'from-blue-500 to-primary-dark' },
     bronze: { icon: Star, color: 'from-amber-600 to-orange-700' },
     silver: { icon: Trophy, color: 'from-slate-300 to-slate-500' },
     gold: { icon: Crown, color: 'from-yellow-400 via-amber-500 to-yellow-600' },

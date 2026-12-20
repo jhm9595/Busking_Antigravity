@@ -22,8 +22,8 @@ export default function AdminModerationPage() {
               <p className="text-sm mb-2">Inappropriate song request content</p>
               <p className="text-xs text-muted-foreground mb-3">Reported by: user_1234 • 2024-01-15</p>
               <div className="flex gap-2">
-                <button className="px-3 py-1 bg-green-500/10 text-green-400 rounded-lg text-xs font-bold hover:bg-green-500/20">✓ Approve</button>
-                <button className="px-3 py-1 bg-red-500/10 text-red-400 rounded-lg text-xs font-bold hover:bg-red-500/20">✗ Dismiss</button>
+                <button className="px-3 py-1 bg-green-500/10 text-success rounded-lg text-xs font-bold hover:bg-green-500/20">✓ Approve</button>
+                <button className="px-3 py-1 bg-red-500/10 text-error rounded-lg text-xs font-bold hover:bg-red-500/20">✗ Dismiss</button>
               </div>
             </div>
           </div>
@@ -38,7 +38,7 @@ export default function AdminModerationPage() {
               <p className="text-xs text-muted-foreground mb-3">Reported by: fan_9012 • 2024-01-14</p>
               <div className="flex gap-2">
                 <Link href="/admin/singers/5678" className="px-3 py-1 bg-blue-500/10 text-blue-400 rounded-lg text-xs font-bold hover:bg-blue-500/20">View Singer</Link>
-                <button className="px-3 py-1 bg-red-500/10 text-red-400 rounded-lg text-xs font-bold hover:bg-red-500/20">Ban User</button>
+                <button className="px-3 py-1 bg-red-500/10 text-error rounded-lg text-xs font-bold hover:bg-red-500/20">Ban User</button>
               </div>
             </div>
           </div>

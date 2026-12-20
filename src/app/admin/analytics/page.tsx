@@ -18,7 +18,7 @@ export default function AdminAnalyticsPage() {
          
         <div className="bg-card p-6 rounded-3xl border border-border">
           <div className="flex items-center gap-3 mb-2">
-            <Music className="w-6 h-6 text-green-400" />
+            <Music className="w-6 h-6 text-success" />
             <span className="text-sm text-muted-foreground">Active Performances</span>
           </div>
           <p className="text-3xl font-bold">56</p>
@@ -26,7 +26,7 @@ export default function AdminAnalyticsPage() {
          
         <div className="bg-card p-6 rounded-3xl border border-border">
           <div className="flex items-center gap-3 mb-2">
-            <DollarSign className="w-6 h-6 text-amber-400" />
+            <DollarSign className="w-6 h-6 text-warning" />
             <span className="text-sm text-muted-foreground">Revenue</span>
           </div>
           <p className="text-3xl font-bold">₩ 1,234,000</p>

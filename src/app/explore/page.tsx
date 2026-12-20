@@ -260,7 +260,7 @@ export default function ExplorePage() {
                             </button>
                             <button
                                 onClick={() => setStatusFilter('scheduled')}
-                                className={`flex-1 md:flex-none h-9 md:h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${statusFilter === 'scheduled' ? 'bg-primary text-white shadow' : 'text-muted hover:text-foreground'}`}
+                                className={`flex-1 md:flex-none h-9 md:h-11 px-2 md:px-3 flex items-center justify-center gap-1 text-xs font-bold rounded-lg transition-all ${statusFilter === 'scheduled' ? 'bg-primary text-primary-foreground shadow' : 'text-muted hover:text-foreground'}`}
                                 aria-pressed={statusFilter === 'scheduled'}
                             >
                                 <Calendar className="w-3.5 h-3.5 shrink-0" /><span>{t('home.filter_scheduled')}</span>
@@ -304,7 +304,7 @@ export default function ExplorePage() {
                 </div>
             </header>
 
-            <main className="relative min-h-0 flex-1 w-full overflow-hidden bg-gray-50">
+            <main className="relative min-h-0 flex-1 w-full overflow-hidden bg-surface">
                 {!isAuthenticated && showDemoBanner && (
                     <div className="absolute left-3 right-3 top-3 z-20 md:left-6 md:right-6 md:top-4">
                         <DemoBanner

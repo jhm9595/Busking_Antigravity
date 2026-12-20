@@ -63,7 +63,7 @@ function fieldStyles() {
 }
 
 export function RequiredMark() {
-  return <span className="text-red-500">*</span>
+  return <span className="text-error">*</span>
 }
 
 export function FormField({ label, required = false, hint, children }: BaseFieldProps) {

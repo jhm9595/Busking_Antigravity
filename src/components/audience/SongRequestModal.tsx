@@ -50,7 +50,7 @@ export default function SongRequestModal({ isOpen, onClose, onSubmit }: SongRequ
 
                 <form onSubmit={handleSubmit} className="p-4 space-y-4">
                     <div>
-                        <label className="block text-xs font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('song_request.song_title')} <span className="text-red-500">*</span></label>
+                        <label className="block text-xs font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('song_request.song_title')} <span className="text-error">*</span></label>
                         <input
                             type="text"
                             value={title}

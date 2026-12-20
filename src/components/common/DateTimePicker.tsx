@@ -23,7 +23,7 @@ export default function DateTimePicker({
         <div className={`space-y-1 ${className}`}>
             {label ? (
                 <label className={labelClassName}>
-                    {label} {required && <span className="text-red-500">*</span>}
+                    {label} {required && <span className="text-error">*</span>}
                 </label>
             ) : null}
             <input

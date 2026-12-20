@@ -64,7 +64,7 @@ export default function VenueDashboard() {
   }
 
   return (
-    <div className="p-8 text-black">
+    <div className="p-8 text-foreground">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold">🏟 Venue Dashboard</h1>
         <button
@@ -85,22 +85,22 @@ export default function VenueDashboard() {
         </Link>
 
         {loading ? (
-          <div className="p-4 border rounded bg-gray-50 h-32 flex items-center justify-center">
+          <div className="p-4 border rounded bg-surface h-32 flex items-center justify-center">
             Loading venues...
           </div>
         ) : (
           <div className="border rounded bg-card overflow-hidden">
             {venues.length === 0 ? (
-              <div className="p-8 text-center text-gray-500">
+              <div className="p-8 text-center text-muted-foreground">
                 No venues registered yet.
               </div>
             ) : (
               <ul className="divide-y">
                 {venues.map((venue) => (
-                  <li key={venue.id} className="p-4 hover:bg-gray-50 flex justify-between items-center">
+                  <li key={venue.id} className="p-4 hover:bg-surface flex justify-between items-center">
                     <div>
                       <h3 className="font-bold">{venue.name}</h3>
-                      <p className="text-sm text-gray-500">{venue.address}</p>
+                      <p className="text-sm text-muted-foreground">{venue.address}</p>
                       {venue.is_verified && (
                         <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full">
                           ✓ Verified
@@ -109,7 +109,7 @@ export default function VenueDashboard() {
                     </div>
                     <button
                       onClick={() => handleDelete(venue.id)}
-                      className="p-2 hover:bg-red-50 rounded text-red-500"
+                      className="p-2 hover:bg-red-50 rounded text-error"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

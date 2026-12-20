@@ -258,7 +258,7 @@ export default function AudienceLivePage() {
     const isChatOpen = chatStatus === 'open'
 
     return (
-        <div className="bg-background text-foreground min-h-[100dvh] flex flex-col w-full font-display overflow-hidden selection:bg-indigo-500/30">
+        <div className="bg-background text-foreground min-h-[100dvh] flex flex-col w-full font-display overflow-hidden selection:bg-primary/30">
             {/* Header - Always visible */}
             <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-xl border-b border-border px-4 py-3 flex items-center justify-between shadow-2xl shrink-0">
                 <div className="flex items-center gap-2 md:gap-3 min-w-0">
@@ -279,8 +279,8 @@ export default function AudienceLivePage() {
                 </div>
                 <div className="flex gap-2 items-center">
                     <div className="hidden sm:flex flex-col items-end justify-center px-3 bg-foreground/5 rounded-xl border border-border shrink-0">
-                        <span className="text-[8px] font-black text-amber-400/50 uppercase tracking-widest leading-none mb-1">{t('common.points')}</span>
-                        <span className="text-xs font-mono font-black text-amber-400 leading-none">{userPoints.toLocaleString()}P</span>
+                        <span className="text-[8px] font-black text-warning/50 uppercase tracking-widest leading-none mb-1">{t('common.points')}</span>
+                        <span className="text-xs font-mono font-black text-warning leading-none">{userPoints.toLocaleString()}P</span>
                     </div>
                     <Link href={`/singer/${singer?.id}`} className="hidden md:flex px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all active:scale-95 shadow-lg italic bg-foreground/5 text-foreground/70 border border-border hover:bg-foreground/10 items-center shrink-0">
                         {t('live.view_profile')}
@@ -307,10 +307,10 @@ export default function AudienceLivePage() {
             {/* Mobile-only points bar */}
             <div className="sm:hidden bg-background/40 px-4 py-1.5 border-b border-border flex justify-between items-center shrink-0">
                 <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-amber-400/70 uppercase tracking-widest">{t('common.points')}:</span>
-                    <span className="text-xs font-mono font-black text-amber-400">{userPoints.toLocaleString()}P</span>
+                    <span className="text-xs font-black text-warning/70 uppercase tracking-widest">{t('common.points')}:</span>
+                    <span className="text-xs font-mono font-black text-warning">{userPoints.toLocaleString()}P</span>
                 </div>
-                <button onClick={() => setShowChargeModal(true)} className="text-[8px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20 font-black uppercase">{t('common.charge')}</button>
+                <button onClick={() => setShowChargeModal(true)} className="text-[8px] bg-amber-500/10 text-warning px-2 py-0.5 rounded border border-amber-500/20 font-black uppercase">{t('common.charge')}</button>
             </div>
 
             {/* Main content area - Responsive Layout */}
@@ -324,7 +324,7 @@ export default function AudienceLivePage() {
                             </div>
                             <h2 className="text-2xl font-black mb-2 text-foreground">{t('live.ended_title')}</h2>
                             <p className="text-foreground/50 mb-10 max-w-[240px] leading-relaxed">{t('live.ended_desc')}</p>
-                            <Link href={`/singer/${singer?.id}`} className="w-full max-w-xs bg-indigo-600 py-4 rounded-2xl font-black shadow-xl shadow-indigo-600/20 hover:scale-105 active:scale-95 transition-all text-sm uppercase tracking-widest">{t('live.view_singer_profile')}</Link>
+                            <Link href={`/singer/${singer?.id}`} className="w-full max-w-xs bg-primary py-4 rounded-2xl font-black shadow-xl shadow-primary/20 hover:scale-105 active:scale-95 transition-all text-sm uppercase tracking-widest">{t('live.view_singer_profile')}</Link>
                         </div>
                     ) : (
                         <div className="flex flex-col h-full space-y-4">
@@ -342,10 +342,10 @@ export default function AudienceLivePage() {
                                         performance.songs.map((s, i) => {
                                             const isLive = s.status !== 'completed' && i === performance.songs.findIndex((x) => x.status !== 'completed')
                                             return (
-                                                <div key={i} className={`group p-4 rounded-2xl border transition-all duration-500 ${s.status === 'completed' ? 'bg-foreground/5 border-border text-foreground/60' : 'bg-card border-border shadow-lg shadow-black/20 hover:border-indigo-500/30'}`}>
+                                                <div key={i} className={`group p-4 rounded-2xl border transition-all duration-500 ${s.status === 'completed' ? 'bg-foreground/5 border-border text-foreground/60' : 'bg-card border-border shadow-lg shadow-black/20 hover:border-primary/30'}`}>
                                                     <div className="flex justify-between items-center">
                                                         <div className="min-w-0">
-                                                            <p className="font-black text-base flex items-center gap-3 truncate text-foreground uppercase italic tracking-tight group-hover:text-indigo-400 transition-colors">{s.title}{s.status === 'completed' && <Check className="w-4 h-4 text-emerald-500" />}</p>
+                                                            <p className="font-black text-base flex items-center gap-3 truncate text-foreground uppercase italic tracking-tight group-hover:text-primary transition-colors">{s.title}{s.status === 'completed' && <Check className="w-4 h-4 text-success" />}</p>
                                                             <p className="text-xs font-bold text-foreground/50 uppercase tracking-[0.2em] mt-0.5">{s.artist}</p>
                                                         </div>
                                                         {isLive && <span className="text-[8px] bg-red-600 text-white px-2.5 py-1 rounded-full font-black animate-pulse shadow-lg shadow-red-600/40 border border-red-500 tracking-tighter">{t('live.badge_now')}</span>}

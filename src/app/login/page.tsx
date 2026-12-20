@@ -74,12 +74,12 @@ export default function LoginPage() {
     }
 
     return (
-        <div className="flex min-h-screen w-full flex-col items-center justify-center bg-cover text-white" style={{ backgroundColor: 'var(--color-surface)', backgroundImage: 'url(/bg-pattern.svg)' }}>
+        <div className="flex min-h-screen w-full flex-col items-center justify-center bg-cover text-foreground" style={{ backgroundColor: 'var(--color-surface)', backgroundImage: 'url(/bg-pattern.svg)' }}>
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
 
             <div className="z-10 w-full max-w-md space-y-8 rounded-2xl border p-8 shadow-2xl backdrop-blur-md" style={{ backgroundColor: 'var(--color-surface-overlay)', borderColor: 'var(--color-border)' }}>
                 <div className="text-center">
-                    <h1 className="bg-gradient-to-r from-pink-500 via-purple-500 to-indigo-500 bg-clip-text text-5xl font-extrabold text-transparent">
+                    <h1 className="bg-gradient-to-r from-pink-500 via-primary to-primary-dark bg-clip-text text-5xl font-extrabold text-transparent">
                         miniMic
                     </h1>
                     <p className="mt-2" style={{ color: 'var(--color-text-secondary)' }}>Join the street performance revolution</p>
@@ -174,9 +174,9 @@ export default function LoginPage() {
                 </div>
 
                 <div className="grid grid-cols-3 gap-3">
-                    <SocialButton provider="google" onClick={() => handleOAuth('google')} label="Google" color="bg-white text-black hover:bg-gray-100" />
-                    <SocialButton provider="kakao" onClick={() => handleOAuth('kakao')} label="Kakao" color="bg-[#FEE500] text-black hover:bg-[#FDD835]" />
-                    <SocialButton provider="naver" onClick={() => handleOAuth('azure')} label="Naver" color="bg-[#03C75A] text-white hover:bg-[#02b351]" />
+                    <SocialButton provider="google" onClick={() => handleOAuth('google')} label="Google" color="bg-card text-foreground hover:bg-surface" />
+                    <SocialButton provider="kakao" onClick={() => handleOAuth('kakao')} label="Kakao" color="bg-[#FEE500] text-foreground hover:bg-[#FDD835]" />
+                    <SocialButton provider="naver" onClick={() => handleOAuth('azure')} label="Naver" color="bg-[#03C75A] text-foreground hover:bg-[#02b351]" />
                 </div>
             </div>
         </div>

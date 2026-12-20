@@ -224,7 +224,7 @@ export default function BuskingMap({ performances, isLoggedIn, filterMode: exter
             <div className="absolute top-4 right-4 z-[1000] flex flex-col gap-2">
                 <button
                     onClick={handleLocateMe}
-                    className="bg-white p-2 rounded-full shadow-md hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition"
+                    className="bg-card p-2 rounded-full shadow-md hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition"
                     title={t('explore.locate_me')}
                 >
                     <Navigation className="w-6 h-6" />

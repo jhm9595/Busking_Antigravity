@@ -134,7 +134,7 @@ export default function SetlistManager({ performanceId, singerId, currentSongs, 
                     >
                         <option value="" className="text-[var(--color-text-muted)]">{t('song.select_placeholder')}</option>
                         {availableSongs.map(song => (
-                            <option key={song.id} value={song.id} className="text-black">
+                            <option key={song.id} value={song.id} className="text-foreground">
                                 {song.title} - {song.artist}
                             </option>
                         ))}

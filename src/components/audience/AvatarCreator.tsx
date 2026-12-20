@@ -95,7 +95,7 @@ function OptionGrid(props: OptionGridProps) {
                         }}
                     >
                         {!isColor && (idx === 0 ? t('avatar.options.none') : t('avatar.options.style_label').replace('{n}', idx.toString()))}
-                        {isColor && selected && <Check className="w-3 h-3 text-white absolute inset-0 m-auto drop-shadow-md" />}
+                        {isColor && selected && <Check className="w-3 h-3 text-foreground absolute inset-0 m-auto drop-shadow-md" />}
                     </button>
                 ))}
             </div>
@@ -125,7 +125,7 @@ export default function AvatarCreator({ onComplete }: AvatarCreatorProps) {
     return (
         <div className="w-full max-w-sm rounded-[40px] border shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in duration-500" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
             {/* 1. PREVIEW CARD */}
-            <div className="p-6 bg-gradient-to-br from-indigo-600/20 via-purple-600/10 to-transparent relative">
+            <div className="p-6 bg-gradient-to-br from-primary/20 via-primary/10 to-transparent relative">
                 <button
                     onClick={randomize}
                     className="absolute top-6 right-6 p-3 rounded-2xl border transition-all active:rotate-180 duration-500"
@@ -137,7 +137,7 @@ export default function AvatarCreator({ onComplete }: AvatarCreatorProps) {
 
                 <div className="flex flex-col items-center justify-center">
                     <div className="relative group">
-                        <div className="absolute inset-0 bg-indigo-500/20 rounded-full blur-3xl group-hover:bg-indigo-500/40 transition-all duration-700" />
+                        <div className="absolute inset-0 bg-primary/20 rounded-full blur-3xl group-hover:bg-primary/40 transition-all duration-700" />
                         <div className="relative p-5 rounded-[40px] border shadow-2xl backdrop-blur-sm" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
                             <PixelAvatar config={config} size={100} className="drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)]" />
                         </div>

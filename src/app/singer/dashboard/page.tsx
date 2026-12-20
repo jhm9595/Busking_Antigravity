@@ -390,7 +390,7 @@ export default function SingerDashboard() {
                             </h2>
                             <button 
                                 onClick={handleLeaveTeam}
-                                className="p-2 hover:bg-white/10 rounded-xl text-red-500 transition-all"
+                                className="p-2 hover:bg-foreground/10 rounded-xl text-error transition-all"
                                 title={t('dashboard.team.leave')}
                             >
                                 <X className="w-4 h-4" />
@@ -398,18 +398,18 @@ export default function SingerDashboard() {
                         </div>
                         <div className="space-y-3">
                             {teamMembers.map((member) => (
-                                <div key={member.id} className="flex items-center gap-3 p-3 rounded-xl bg-white/5 hover:bg-white/10 transition-all">
-                                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-purple-500 flex items-center justify-center text-white font-bold">
+                                <div key={member.id} className="flex items-center gap-3 p-3 rounded-xl bg-foreground/5 hover:bg-foreground/10 transition-all">
+                                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-primary-dark flex items-center justify-center text-primary-foreground font-bold">
                                         {(member.stageName || 'T').charAt(0)}
                                     </div>
                                     <div className="flex-1 min-w-0">
                                         <p className="font-bold text-sm truncate">{member.stageName}</p>
-                                        <p className="text-[10px] text-gray-500 font-bold uppercase">{member.fanCount} fans</p>
+                                        <p className="text-[10px] text-muted-foreground font-bold uppercase">{member.fanCount} fans</p>
                                     </div>
                                 </div>
                             ))}
                             {teamMembers.length === 0 && (
-                                <p className="text-center text-sm text-gray-500 py-4">{t('dashboard.team.empty')}</p>
+                                <p className="text-center text-sm text-muted-foreground py-4">{t('dashboard.team.empty')}</p>
                             )}
                         </div>
                     </section>
@@ -420,13 +420,13 @@ export default function SingerDashboard() {
                                 <Users className="w-6 h-6 text-primary" />
                                 <h2 className="text-xl font-black">{t('dashboard.team.join_title')}</h2>
                             </div>
-                            <p className="text-sm text-gray-500 mb-4">{t('dashboard.team.join_desc')}</p>
+                            <p className="text-sm text-muted-foreground mb-4">{t('dashboard.team.join_desc')}</p>
                         </div>
                         <div className="flex gap-2">
                             <input 
                                 type="text" 
                                 placeholder={t('dashboard.team.team_id_placeholder')}
-                                className="flex-1 px-3 py-2 rounded-xl border border-border bg-white/5 text-sm"
+                                className="flex-1 px-3 py-2 rounded-xl border border-border bg-foreground/5 text-sm"
                                 id="teamIdInput"
                             />
                             <button 
@@ -434,7 +434,7 @@ export default function SingerDashboard() {
                                     const input = document.getElementById('teamIdInput') as HTMLInputElement
                                     if (input?.value) handleJoinTeam(input.value)
                                 }}
-                                className="px-4 py-2 bg-primary text-white rounded-xl text-sm font-bold hover:bg-primary/90 transition-all"
+                                className="px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-bold hover:bg-primary/90 transition-all"
                             >
                                 {t('dashboard.team.join_btn')}
                             </button>
@@ -475,9 +475,9 @@ export default function SingerDashboard() {
                         <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center px-4 py-2 md:px-6 md:py-0 bg-muted/50 rounded-2xl md:rounded-3xl border border-border">
                             <span className="text-[10px] md:text-xs font-black text-muted-foreground uppercase tracking-widest md:mb-1">{t('common.points')}</span>
                             <div className="flex items-center gap-2 md:gap-3">
-                                <span className="text-lg md:text-2xl font-mono font-black text-amber-500">{userPoints.toLocaleString()}P</span>
+                                <span className="text-lg md:text-2xl font-mono font-black text-warning">{userPoints.toLocaleString()}P</span>
                                 <div className="flex items-center gap-1.5">
-                                    <button onClick={() => setShowChargeModal(true)} className="text-[10px] bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 px-2 md:px-3 py-1.5 rounded-lg border border-amber-500/20 transition-all font-black uppercase whitespace-nowrap">
+                                    <button onClick={() => setShowChargeModal(true)} className="text-[10px] bg-amber-500/10 hover:bg-amber-500/20 text-warning px-2 md:px-3 py-1.5 rounded-lg border border-amber-500/20 transition-all font-black uppercase whitespace-nowrap">
                                         {t('common.charge')}
                                     </button>
                                     
@@ -545,14 +545,14 @@ export default function SingerDashboard() {
                                                 <button 
                                                     onClick={() => handleMoveWidget(idx, 'prev')} 
                                                     disabled={idx === 0} 
-                                                    className="p-1 hover:bg-white/10 rounded disabled:opacity-30 transition-all"
+                                                    className="p-1 hover:bg-foreground/10 rounded disabled:opacity-30 transition-all"
                                                 >
                                                     <ArrowLeft className="w-3.5 h-3.5 text-foreground" />
                                                 </button>
                                                 <button 
                                                     onClick={() => handleMoveWidget(idx, 'next')} 
                                                     disabled={idx === activeWidgets.length - 1} 
-                                                    className="p-1 hover:bg-white/10 rounded disabled:opacity-30 transition-all"
+                                                    className="p-1 hover:bg-foreground/10 rounded disabled:opacity-30 transition-all"
                                                 >
                                                     <ArrowRight className="w-3.5 h-3.5 text-foreground" />
                                                 </button>
@@ -560,7 +560,7 @@ export default function SingerDashboard() {
 
                                             <button 
                                                 onClick={() => handleToggleWidgetSize(widget.id)} 
-                                                className="flex items-center gap-1 text-[10px] bg-background/80 hover:bg-white/10 text-foreground px-2.5 py-1.5 rounded-xl border border-border/30 transition-all font-black"
+                                                className="flex items-center gap-1 text-[10px] bg-background/80 hover:bg-foreground/10 text-foreground px-2.5 py-1.5 rounded-xl border border-border/30 transition-all font-black"
                                             >
                                                 {widget.size === 'half' ? <Maximize2 className="w-3 h-3 text-primary" /> : <Minimize2 className="w-3 h-3 text-primary" />}
                                                 <span>{widget.size === 'half' ? t('dashboard.edit.size_full') : t('dashboard.edit.size_half')}</span>
@@ -568,7 +568,7 @@ export default function SingerDashboard() {
 
                                             <button 
                                                 onClick={() => handleHideWidget(widget.id)} 
-                                                className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-500 rounded-xl border border-red-500/20 transition-all"
+                                                className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-error rounded-xl border border-red-500/20 transition-all"
                                                 title={t('dashboard.edit.hidden_widgets')}
                                             >
                                                 <EyeOff className="w-3.5 h-3.5" />
@@ -603,7 +603,7 @@ export default function SingerDashboard() {
                                 }
                             })
                         }}
-                        className="w-full py-4 text-xs font-black text-foreground/70 hover:text-red-500 transition-all uppercase tracking-widest border border-dashed border-border rounded-3xl"
+                        className="w-full py-4 text-xs font-black text-foreground/70 hover:text-error transition-all uppercase tracking-widest border border-dashed border-border rounded-3xl"
                     >
                         {t('dashboard.withdraw_btn')}
                     </button>
