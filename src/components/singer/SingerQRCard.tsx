@@ -279,7 +279,7 @@ export default function SingerQRCard({ singerId, displayId, nickname, avatarUrl,
                     )}
                     {socialLinks.youtube && (
                         <button onClick={() => openSocial(socialLinks.youtube, 'youtube')} className="flex items-center gap-2 p-1.5 hover:bg-muted/50 rounded-lg transition-colors text-left group cursor-pointer">
-                            <FaYoutube className="w-5 h-5 text-red-600 group-hover:scale-110 transition-transform" />
+                            <FaYoutube className="w-5 h-5 text-error group-hover:scale-110 transition-transform" />
                             <span className="text-sm text-foreground font-medium truncate">{getDisplayHandle(socialLinks.youtube)}</span>
                         </button>
                     )}
@@ -560,7 +560,7 @@ export default function SingerQRCard({ singerId, displayId, nickname, avatarUrl,
                     </button>
 
                     <div className="flex flex-col items-center justify-center w-full h-full p-6">
-                        <div className="bg-white p-4 rounded-xl">
+                        <div className="bg-card p-4 rounded-xl">
                             {(() => {
                                 const fsSize = Math.min(
                                     typeof window !== 'undefined' ? window.innerWidth - 48 : 400,

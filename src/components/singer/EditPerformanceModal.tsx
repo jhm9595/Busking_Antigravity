@@ -123,7 +123,7 @@ export default function EditPerformanceModal({ performance, onClose, onSuccess }
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pb-8">
                         {/* Title */}
                         <div className={`${styles.fieldGroup} col-span-1 md:col-span-2`}>
-                            <label className={styles.label}>{t('performance.form.title')} <span className="text-red-500">*</span></label>
+                            <label className={styles.label}>{t('performance.form.title')} <span className="text-error">*</span></label>
                             <input
                                 required
                                 placeholder={t('performance.form.title_placeholder')}
@@ -136,7 +136,7 @@ export default function EditPerformanceModal({ performance, onClose, onSuccess }
                         {/* Location */}
                         <div className={`${styles.fieldGroup} col-span-1 md:col-span-2`}>
                             <div className={styles.locationLabelRow}>
-                                <label className={styles.label}>{t('performance.form.location')} <span className="text-red-500">*</span></label>
+                                <label className={styles.label}>{t('performance.form.location')} <span className="text-error">*</span></label>
                                 {editPerf.lat !== 0 && (
                                     <span className={styles.locationCoords}>
                                         {editPerf.lat.toFixed(4)}, {editPerf.lng.toFixed(4)}

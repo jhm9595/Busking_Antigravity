@@ -338,7 +338,7 @@ export default function ChatBox({
                             return (
                                 <div key={msg.id ?? idx} className={`flex ${isMe ? 'justify-end' : 'justify-start'} w-full gap-3`}>
                                     {!isMe && msg.avatarConfig && (
-                                        <div className="shrink-0 mt-1 rounded-xl border" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+                                        <div className="shrink-0 self-start mt-1 w-9 h-9 flex items-center justify-center overflow-hidden rounded-xl border" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
                                             <PixelAvatar config={msg.avatarConfig} size={32} />
                                         </div>
                                     )}
@@ -382,7 +382,7 @@ export default function ChatBox({
                                         <span className="text-[8px] mt-1 font-bold uppercase" style={{ color: 'var(--color-text-muted)' }}>{formatTime(msg.timestamp)}</span>
                                     </div>
                                     {isMe && msg.avatarConfig && (
-                                        <div className="shrink-0 mt-1 rounded-xl border" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-primary)' }}>
+                                        <div className="shrink-0 self-start mt-1 w-9 h-9 flex items-center justify-center overflow-hidden rounded-xl border" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-primary)' }}>
                                             <PixelAvatar config={msg.avatarConfig} size={32} />
                                         </div>
                                     )}
@@ -416,14 +416,14 @@ export default function ChatBox({
                                             <button
                                                 onClick={() => { onSponsor(100); setShowSponsorMenu(false); }}
                                                 disabled={isSponsoring || isSponsoring}
-                                                className="flex items-center gap-2 px-4 py-3 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 font-black text-xs uppercase tracking-widest transition-all border border-amber-500/30 disabled:opacity-50"
+                                                className="flex items-center gap-2 px-4 py-3 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-warning font-black text-xs uppercase tracking-widest transition-all border border-amber-500/30 disabled:opacity-50"
                                             >
                                                 <Heart className="w-4 h-4 fill-current" /> {t('live.sponsor_btn')} (100P)
                                             </button>
                                             <button
                                                 onClick={() => { onWatchAdSponsor(); setShowSponsorMenu(false); }}
                                                 disabled={isSponsoring}
-                                                className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 font-black text-xs uppercase tracking-widest transition-all border border-emerald-500/30 disabled:opacity-50"
+                                                className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-success font-black text-xs uppercase tracking-widest transition-all border border-emerald-500/30 disabled:opacity-50"
                                             >
                                                 <Tv className="w-4 h-4 fill-current" /> {t('live.sponsor_ad_btn')}
                                             </button>

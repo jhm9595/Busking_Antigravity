@@ -14,7 +14,7 @@ export default function AdminVenuesPage() {
       <div className="flex justify-between items-center mb-6">
         <h2 className="text-2xl font-bold">Venue Management</h2>
         <div className="flex gap-2">
-          <button className="px-4 py-2 bg-primary text-white rounded-xl hover:bg-primary/90">
+          <button className="px-4 py-2 bg-primary text-primary-foreground rounded-xl hover:bg-primary/90">
             <Plus className="w-4 h-4 inline mr-2" />
             Register New Venue
           </button>
@@ -36,7 +36,7 @@ export default function AdminVenuesPage() {
             <tr className="border-b border-border hover:bg-card/50 transition-colors">
               <td className="p-4">Hongdae Walking Street Spot A</td>
               <td className="p-4 text-sm text-muted-foreground">Seoul, Mapo-gu</td>
-              <td className="p-4"><span className="px-2 py-1 bg-green-500/10 text-green-400 rounded-full text-xs">✓ Verified</span></td>
+              <td className="p-4"><span className="px-2 py-1 bg-green-500/10 text-success rounded-full text-xs">✓ Verified</span></td>
               <td className="p-4">
                 <Link href="/admin/venues/123" className="text-sm text-primary hover:underline">View</Link>
               </td>

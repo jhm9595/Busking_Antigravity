@@ -9,10 +9,10 @@ export const dynamic = 'force-dynamic'
 
 const NAV_ITEMS = [
   { href: '/admin/singers', label: 'Singers', icon: Users, color: 'text-primary' },
-  { href: '/admin/venues', label: 'Venues', icon: MapPin, color: 'text-green-500' },
-  { href: '/admin/analytics', label: 'Analytics', icon: BarChart3, color: 'text-purple-500' },
-  { href: '/admin/moderation', label: 'Moderation', icon: Shield, color: 'text-amber-500' },
-  { href: '/admin/live', label: 'Live Music', icon: Music, color: 'text-red-500' },
+  { href: '/admin/venues', label: 'Venues', icon: MapPin, color: 'text-success' },
+  { href: '/admin/analytics', label: 'Analytics', icon: BarChart3, color: 'text-primary' },
+  { href: '/admin/moderation', label: 'Moderation', icon: Shield, color: 'text-warning' },
+  { href: '/admin/live', label: 'Live Music', icon: Music, color: 'text-error' },
 ]
 
 // Server component: the check runs before any admin page is rendered or sent.
@@ -32,7 +32,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <SignOutButton redirectUrl="/">
             <button
               aria-label="Sign out"
-              className="p-2 hover:bg-white/10 rounded-xl text-muted-foreground hover:text-foreground transition-all"
+              className="p-2 hover:bg-foreground/10 rounded-xl text-muted-foreground hover:text-foreground transition-all"
             >
               <LogOut className="w-5 h-5" />
             </button>

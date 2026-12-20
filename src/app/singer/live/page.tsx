@@ -293,8 +293,8 @@ function LivePerformanceContent() {
         return () => clearInterval(timer)
     }, [performance, isAlertSent, chatStatus, t])
 
-    if (loading) return <div className="h-screen bg-black text-white flex items-center justify-center">{t('common.loading')}</div>
-    if (fetchError || !performance) return <div className="h-screen bg-black text-white flex flex-col items-center justify-center p-4"><h1 className="text-xl font-bold text-red-500">Error</h1><p>{fetchError || 'Performance not found'}</p></div>
+    if (loading) return <div className="h-screen bg-background text-foreground flex items-center justify-center">{t('common.loading')}</div>
+    if (fetchError || !performance) return <div className="h-screen bg-background text-foreground flex flex-col items-center justify-center p-4"><h1 className="text-xl font-bold text-error">Error</h1><p>{fetchError || 'Performance not found'}</p></div>
 
     // Format time with days support (e.g., "1D, 23:35" for > 24 hours)
     const formatTime = (s: number) => {
@@ -427,20 +427,20 @@ function LivePerformanceContent() {
                 <div className="flex items-center gap-4 min-w-0">
                     <button
                         onClick={() => router.push('/singer/dashboard')}
-                        className="p-2 hover:bg-white/10 rounded-xl transition-all hover:scale-105 active:scale-95 bg-white/5 border border-white/10"
+                        className="p-2 hover:bg-foreground/10 rounded-xl transition-all hover:scale-105 active:scale-95 bg-foreground/5 border border-border"
                         title="Dashboard"
                     >
-                        <LayoutDashboard className="w-5 h-5 text-indigo-400" />
+                        <LayoutDashboard className="w-5 h-5 text-primary" />
                     </button>
                     <div className="min-w-0">
-                        <h1 className="text-lg md:text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-gray-400 truncate tracking-tight">{performance.title}</h1>
+                        <h1 className="text-lg md:text-xl font-black text-foreground truncate tracking-tight">{performance.title}</h1>
                         <div className="flex items-center gap-2 text-[10px] md:text-xs">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full border ${realtimeStatus === 'connected' ? 'bg-green-500/10 border-green-500/20 text-green-400' : 'bg-red-500/10 border-red-500/20 text-red-400'}`}>
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full border ${realtimeStatus === 'connected' ? 'bg-green-500/10 border-green-500/20 text-success' : 'bg-red-500/10 border-red-500/20 text-error'}`}>
                                 <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${realtimeStatus === 'connected' ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]' : 'bg-red-500 animate-pulse'}`}></span>
                                 {realtimeStatus === 'connected' ? t('common.realtime_ok') : t('common.realtime_err')}
                             </span>
                             {performance?.streamingEnabled && (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full border bg-red-500/10 border-red-500/20 text-red-400">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full border bg-red-500/10 border-red-500/20 text-error">
                                     <span className="w-1.5 h-1.5 rounded-full mr-1.5 bg-red-500 animate-pulse"></span>
                                     Streaming
                                 </span>
@@ -449,16 +449,16 @@ function LivePerformanceContent() {
                     </div>
                 </div>
                 <div className="flex gap-2">
-                    <div className="hidden lg:flex flex-col items-end justify-center px-4 border-r border-border bg-black/20 rounded-xl mr-2">
-                        <div className="flex items-center gap-1.5 text-amber-400">
+                    <div className="hidden lg:flex flex-col items-end justify-center px-4 border-r border-border bg-foreground/5 rounded-xl mr-2">
+                        <div className="flex items-center gap-1.5 text-warning">
                             <Coins className="w-3.5 h-3.5" />
                             <span className="text-sm font-mono font-black">{userPoints.toLocaleString()}P</span>
                         </div>
                     </div>
                     {performance?.streamingEnabled && (
                         <div className="hidden md:flex flex-col items-center justify-center px-4 border-r border-border">
-                            <div className="text-[9px] uppercase font-black text-gray-500 tracking-[0.2em] mb-0.5">Streaming</div>
-                            <div className="flex items-center gap-1.5 text-red-500">
+                            <div className="text-[9px] uppercase font-black text-muted-foreground tracking-[0.2em] mb-0.5">Streaming</div>
+                            <div className="flex items-center gap-1.5 text-error">
                                 <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
                                 <span className="text-xs font-bold">LIVE</span>
                             </div>
@@ -468,19 +468,19 @@ function LivePerformanceContent() {
                             <button
                                 onClick={() => handleOpenChat(true)}
                                 disabled={isEnablingChat}
-                                className="hidden md:flex bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 px-4 py-2.5 rounded-xl text-xs font-black items-center gap-2 transition-all border border-amber-500/30 shadow-lg shadow-amber-500/5"
+                                className="hidden md:flex bg-amber-500/10 hover:bg-amber-500/20 text-warning px-4 py-2.5 rounded-xl text-xs font-black items-center gap-2 transition-all border border-amber-500/30 shadow-lg shadow-amber-500/5"
                             >
                                 {isEnablingChat ? <RotateCcw className="w-4 h-4 animate-spin" /> : <MessageSquarePlus className="w-4 h-4" />}
                                 {t('chat.open_with_points')}
                             </button>
                         )}
                     <div className="hidden md:flex flex-col items-end justify-center px-4 border-r border-border">
-                        <div className="text-[9px] uppercase font-black text-gray-500 tracking-[0.2em] mb-0.5">{t('live.header.viewing')}</div>
-                        <div className="text-xl font-mono font-black text-indigo-400 leading-none">{viewingCount}</div>
+                        <div className="text-[9px] uppercase font-black text-muted-foreground tracking-[0.2em] mb-0.5">{t('live.header.viewing')}</div>
+                        <div className="text-xl font-mono font-black text-primary leading-none">{viewingCount}</div>
                     </div>
                     <div className="hidden md:flex flex-col items-end justify-center px-4 border-r border-border">
-                        <div className="text-[9px] uppercase font-black text-gray-500 tracking-[0.2em] mb-0.5">{t('live.header.time_left')}</div>
-                        <div className="text-xl font-mono font-black text-emerald-400 leading-none">{formatTime(elapsedTime)}</div>
+                        <div className="text-[9px] uppercase font-black text-muted-foreground tracking-[0.2em] mb-0.5">{t('live.header.time_left')}</div>
+                        <div className="text-xl font-mono font-black text-success leading-none">{formatTime(elapsedTime)}</div>
                     </div>
                     <button
                         onClick={handleEndPerformance}
@@ -496,13 +496,13 @@ function LivePerformanceContent() {
             <div className="flex md:hidden bg-background/40 border-b border-border shrink-0 p-1 gap-1">
                 <button
                     onClick={() => setActiveTab('setlist')}
-                    className={`flex-1 py-3 text-xs font-black transition-all rounded-lg ${activeTab === 'setlist' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20' : 'text-gray-500 hover:text-gray-300'}`}
+                    className={`flex-1 py-3 text-xs font-black transition-all rounded-lg ${activeTab === 'setlist' ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20' : 'text-muted-foreground hover:text-text-secondary'}`}
                 >
                     {t('live.tabs.setlist')}
                 </button>
                 <button
                     onClick={() => setActiveTab('requests')}
-                    className={`flex-1 py-3 text-xs font-black transition-all rounded-lg relative ${activeTab === 'requests' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20' : 'text-gray-500 hover:text-gray-300'}`}
+                    className={`flex-1 py-3 text-xs font-black transition-all rounded-lg relative ${activeTab === 'requests' ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20' : 'text-muted-foreground hover:text-text-secondary'}`}
                 >
                     {t('live.tabs.requests')}
                     {pendingRequests.length > 0 && (
@@ -514,7 +514,7 @@ function LivePerformanceContent() {
                 {performance?.chatEnabled ? (
                     <button
                         onClick={() => setActiveTab('chat')}
-                        className={`flex-1 py-3 text-xs font-black transition-all rounded-lg ${activeTab === 'chat' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20' : 'text-gray-500 hover:text-gray-300'}`}
+                        className={`flex-1 py-3 text-xs font-black transition-all rounded-lg ${activeTab === 'chat' ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20' : 'text-muted-foreground hover:text-text-secondary'}`}
                     >
                         {t('live.tabs.chat')}
                     </button>
@@ -522,7 +522,7 @@ function LivePerformanceContent() {
                     <button
                         onClick={() => handleOpenChat(true)}
                         disabled={isEnablingChat}
-                        className="flex-1 py-3 text-xs font-black transition-all rounded-lg text-amber-500 bg-amber-500/10 border border-amber-500/20 flex items-center justify-center gap-2"
+                        className="flex-1 py-3 text-xs font-black transition-all rounded-lg text-warning bg-amber-500/10 border border-amber-500/20 flex items-center justify-center gap-2"
                     >
                         {isEnablingChat ? <RotateCcw className="w-3 h-3 animate-spin" /> : <Coins className="w-3 h-3" />}
                         {t('common.points')}
@@ -536,11 +536,11 @@ function LivePerformanceContent() {
                     <div className="flex items-center justify-between max-w-7xl mx-auto">
                         <div className="flex items-center gap-3">
                             <div className="w-3 h-3 rounded-full bg-red-500 animate-pulse" />
-                            <span className="text-sm font-bold text-red-400">STREAMING ENABLED</span>
+                            <span className="text-sm font-bold text-error">STREAMING ENABLED</span>
                         </div>
                         <button
                             onClick={() => window.open('https://youtube.com/live_dashboard', '_blank')}
-                            className="text-xs bg-red-500/10 hover:bg-red-500/20 text-red-400 px-3 py-1.5 rounded-lg border border-red-500/30 transition-all"
+                            className="text-xs bg-red-500/10 hover:bg-red-500/20 text-error px-3 py-1.5 rounded-lg border border-red-500/30 transition-all"
                         >
                             Streaming Setup
                         </button>
@@ -556,43 +556,43 @@ function LivePerformanceContent() {
                             <div className="h-full flex flex-col p-4 space-y-5 overflow-y-auto custom-scrollbar bg-background/20">
                                 <div className="flex items-center justify-between">
                                     <h2 className="text-xl font-black flex items-center gap-3">
-                                        <List className="w-6 h-6 text-indigo-500" />
+                                        <List className="w-6 h-6 text-primary" />
                                         <span>{t('live.setlist.title')}</span>
-                                        <span className="text-xs bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded-full border border-indigo-500/20 font-bold ml-1">{performance.songs.length}</span>
+                                        <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full border border-primary/20 font-bold ml-1">{performance.songs.length}</span>
                                     </h2>
                                     <div className="flex gap-2">
                                         <button
                                             onClick={() => setIsReordering(!isReordering)}
-                                            className={`p-2 rounded-xl border transition-all ${isReordering ? 'bg-indigo-600 border-indigo-500 shadow-lg shadow-indigo-600/30' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}
+                                            className={`p-2 rounded-xl border transition-all ${isReordering ? 'bg-primary border-primary shadow-lg shadow-primary/30' : 'bg-foreground/5 border-border hover:bg-foreground/10'}`}
                                             title={t('live.setlist.reorder_hint')}
                                         >
                                             <GripVertical className="w-4 h-4" />
                                         </button>
                                         <button
                                             onClick={() => setShowAddModal(true)}
-                                            className="p-2 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl shadow-lg shadow-indigo-600/20 hover:scale-105 active:scale-95 transition-all border border-indigo-400/30"
+                                            className="p-2 bg-gradient-to-br from-primary to-primary-dark rounded-xl shadow-lg shadow-primary/20 hover:scale-105 active:scale-95 transition-all border border-primary/30"
                                             title={t('live.setlist.add_button')}
                                         >
-                                            <Plus className="w-4 h-4 text-white" />
+                                            <Plus className="w-4 h-4 text-foreground" />
                                         </button>
                                     </div>
                                 </div>
                                 <div className="space-y-3">
                                     {performance.songs.map((s, i) => (
-                                        <div key={s.id} className={`group relative bg-white/5 p-4 rounded-2xl border border-white/10 hover:border-indigo-500/40 transition-all duration-300 ${s.status === 'completed' ? 'opacity-40 grayscale-[0.5]' : ''}`}>
+                                        <div key={s.id} className={`group relative bg-foreground/5 p-4 rounded-2xl border border-border hover:border-primary/40 transition-all duration-300 ${s.status === 'completed' ? 'opacity-40 grayscale-[0.5]' : ''}`}>
                                             <div className="flex justify-between items-center gap-4">
                                                 <div className="flex-1 min-w-0">
-                                                    <p className="font-black text-sm text-white truncate leading-tight mb-0.5">{s.title}</p>
-                                                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">{s.artist}</p>
+                                                    <p className="font-black text-sm text-foreground truncate leading-tight mb-0.5">{s.title}</p>
+                                                    <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">{s.artist}</p>
                                                 </div>
                                                 <div className="flex items-center gap-2">
-                                                    <button onClick={() => handleToggleSongStatus(s.id, s.status)} className={`p-2 rounded-xl border transition-all duration-300 ${s.status === 'completed' ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400' : 'bg-white/5 border-white/10 text-gray-500'}`}>
+                                                    <button onClick={() => handleToggleSongStatus(s.id, s.status)} className={`p-2 rounded-xl border transition-all duration-300 ${s.status === 'completed' ? 'bg-emerald-500/20 border-emerald-500/50 text-success' : 'bg-foreground/5 border-border text-muted-foreground'}`}>
                                                         <Check className="w-4 h-4" />
                                                     </button>
                                                     {isReordering && (
                                                         <div className="flex flex-col gap-1">
-                                                            <button disabled={i === 0} onClick={() => handleMoveSong(i, i - 1)} className="p-1 hover:bg-white/10 rounded-md text-gray-400 disabled:opacity-20"><Plus className="w-3 h-3 rotate-45" /></button>
-                                                            <button disabled={i === performance.songs.length - 1} onClick={() => handleMoveSong(i, i + 1)} className="p-1 hover:bg-white/10 rounded-md text-gray-400 disabled:opacity-20"><Plus className="w-3 h-3 rotate-180" /></button>
+                                                            <button disabled={i === 0} onClick={() => handleMoveSong(i, i - 1)} className="p-1 hover:bg-foreground/10 rounded-md text-muted-foreground disabled:opacity-20"><Plus className="w-3 h-3 rotate-45" /></button>
+                                                            <button disabled={i === performance.songs.length - 1} onClick={() => handleMoveSong(i, i + 1)} className="p-1 hover:bg-foreground/10 rounded-md text-muted-foreground disabled:opacity-20"><Plus className="w-3 h-3 rotate-180" /></button>
                                                         </div>
                                                     )}
                                                     <DeleteSongButton songId={s.id} onRemove={handleRemoveSong} />
@@ -604,27 +604,27 @@ function LivePerformanceContent() {
                             </div>
                         )}
                         {activeTab === 'requests' && (
-                            <div className="h-full flex flex-col p-4 space-y-5 overflow-y-auto custom-scrollbar bg-gray-900/10">
+                            <div className="h-full flex flex-col p-4 space-y-5 overflow-y-auto custom-scrollbar bg-surface/10">
                                 <div className="flex items-center justify-between">
                                     <h2 className="text-xl font-black flex items-center gap-3">
-                                        <MessageCircle className="w-6 h-6 text-indigo-500" />
+                                        <MessageCircle className="w-6 h-6 text-primary" />
                                         <span>{t('live.requests.title')}</span>
                                         {pendingRequests.length > 0 && <span className="text-xs bg-red-500 text-white px-2 py-0.5 rounded-full font-bold ml-1 animate-pulse">{pendingRequests.length}</span>}
                                     </h2>
-                                    <button onClick={refreshRequests} disabled={isRefreshingRequests} className={`p-2 hover:bg-white/10 rounded-xl text-gray-400 transition-all ${isRefreshingRequests ? 'animate-spin' : ''}`}><RotateCcw className="w-4 h-4" /></button>
+                                    <button onClick={refreshRequests} disabled={isRefreshingRequests} className={`p-2 hover:bg-foreground/10 rounded-xl text-muted-foreground transition-all ${isRefreshingRequests ? 'animate-spin' : ''}`}><RotateCcw className="w-4 h-4" /></button>
                                 </div>
                                 <div className="space-y-4">
                                     {pendingRequests.map((r) => (
-                                        <div key={r.id} className="relative group overflow-hidden bg-white/5 p-5 rounded-2xl border border-border hover:border-indigo-500/30 transition-all">
-                                            <div className="absolute top-0 right-0 p-3"><span className="text-[9px] font-black text-gray-600 font-mono tracking-tighter bg-white/5 px-2 py-0.5 rounded">#{r.id.slice(-4).toUpperCase()}</span></div>
-                                            <div className="mb-4"><p className="font-black text-base text-white leading-tight mb-1">{r.title}</p><p className="text-[11px] text-gray-500 font-bold uppercase tracking-widest">{r.artist}</p></div>
+                                        <div key={r.id} className="relative group overflow-hidden bg-foreground/5 p-5 rounded-2xl border border-border hover:border-primary/30 transition-all">
+                                            <div className="absolute top-0 right-0 p-3"><span className="text-[9px] font-black text-text-secondary font-mono tracking-tighter bg-foreground/5 px-2 py-0.5 rounded">#{r.id.slice(-4).toUpperCase()}</span></div>
+                                            <div className="mb-4"><p className="font-black text-base text-foreground leading-tight mb-1">{r.title}</p><p className="text-[11px] text-muted-foreground font-bold uppercase tracking-widest">{r.artist}</p></div>
                                             <div className="flex items-center gap-3 mb-5 p-2 rounded-xl bg-background/40">
-                                                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-indigo-500/20 to-purple-500/20 border border-white/10 flex items-center justify-center"><UserIcon className="w-3.5 h-3.5 text-indigo-400" /></div>
-                                                <span className="text-[11px] text-gray-300 font-bold truncate">{r.requesterName}</span>
+                                                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary/20 to-primary-dark/20 border border-border flex items-center justify-center"><UserIcon className="w-3.5 h-3.5 text-primary" /></div>
+                                                <span className="text-[11px] text-text-secondary font-bold truncate">{r.requesterName}</span>
                                             </div>
                                             <div className="flex gap-2">
-                                                <button onClick={() => handleAcceptRequest(r.id)} className="flex-1 bg-gradient-to-br from-indigo-500 to-indigo-700 py-2.5 rounded-xl text-xs font-black text-white">{t('live.requests.accept')}</button>
-                                                <button onClick={() => handleRejectRequest(r.id)} className="bg-white/5 px-3 rounded-xl border border-white/10 hover:text-red-400 transition-all"><X className="w-4 h-4" /></button>
+                                                <button onClick={() => handleAcceptRequest(r.id)} className="flex-1 bg-gradient-to-br from-primary to-primary-dark py-2.5 rounded-xl text-xs font-black text-primary-foreground">{t('live.requests.accept')}</button>
+                                                <button onClick={() => handleRejectRequest(r.id)} className="bg-foreground/5 px-3 rounded-xl border border-border hover:text-error transition-all"><X className="w-4 h-4" /></button>
                                             </div>
                                         </div>
                                     ))}
@@ -633,13 +633,13 @@ function LivePerformanceContent() {
                             </div>
                         )}
                         {activeTab === 'chat' && (
-                            <div className="h-full flex flex-col bg-black relative">
+                            <div className="h-full flex flex-col bg-background relative">
                                 {chatStatus === 'closed' && (
                                     <div className="absolute inset-0 z-[15] bg-background/95 backdrop-blur-md flex flex-col items-center justify-center p-8 text-center animate-in fade-in duration-500">
-                                        <div className="w-20 h-20 bg-indigo-500/10 rounded-full flex items-center justify-center mb-6 border border-indigo-500/20"><MessageSquare className="w-10 h-10 text-indigo-500" /></div>
-                                        <h3 className="text-2xl font-black mb-2 text-white italic tracking-tight">{t('chat.closed_title')}</h3>
-                                        <p className="text-gray-500 text-sm mb-8 leading-relaxed max-w-[240px] italic">{t('live.chat_ready_desc')}</p>
-                                        <button disabled={!canOpenChat} onClick={() => emitOwnerControlEvent('open_chat')} className={`px-8 py-4 rounded-2xl font-bold text-white text-sm transition-all w-full max-w-[200px] ${canOpenChat ? 'bg-gradient-to-br from-indigo-500 to-indigo-700' : 'bg-white/5 text-gray-600 cursor-not-allowed'}`}>
+                                        <div className="w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mb-6 border border-primary/20"><MessageSquare className="w-10 h-10 text-primary" /></div>
+                                        <h3 className="text-2xl font-black mb-2 text-foreground italic tracking-tight">{t('chat.closed_title')}</h3>
+                                        <p className="text-muted-foreground text-sm mb-8 leading-relaxed max-w-[240px] italic">{t('live.chat_ready_desc')}</p>
+                                        <button disabled={!canOpenChat} onClick={() => emitOwnerControlEvent('open_chat')} className={`px-8 py-4 rounded-2xl font-bold text-primary-foreground text-sm transition-all w-full max-w-[200px] ${canOpenChat ? 'bg-gradient-to-br from-primary to-primary-dark' : 'bg-foreground/5 text-text-secondary cursor-not-allowed'}`}>
                                             {canOpenChat ? t('chat.open_button') : t('chat.not_ready')}
                                         </button>
                                     </div>
@@ -656,29 +656,29 @@ function LivePerformanceContent() {
                         <Panel
                             defaultSize={33}
                             minSize={20}
-                            className="flex flex-col border-r border-border bg-gray-950/20 relative z-10"
+                            className="flex flex-col border-r border-border bg-background/20 relative z-10"
                         >
                             <div className="flex-1 flex flex-col p-4 md:p-6 space-y-5 overflow-y-auto custom-scrollbar">
                                 <div className="flex items-center justify-between">
                                     <h2 className="text-xl font-black flex items-center gap-3">
-                                        <List className="w-6 h-6 text-indigo-500" />
+                                        <List className="w-6 h-6 text-primary" />
                                         <span>{t('live.setlist.title')}</span>
-                                        <span className="text-xs bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded-full border border-indigo-500/20 font-bold ml-1">{performance.songs.length}</span>
+                                        <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full border border-primary/20 font-bold ml-1">{performance.songs.length}</span>
                                     </h2>
                                     <div className="flex gap-2">
                                         <button
                                             onClick={() => setIsReordering(!isReordering)}
-                                            className={`p-2 rounded-xl border transition-all ${isReordering ? 'bg-indigo-600 border-indigo-500 shadow-lg shadow-indigo-600/30' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}
+                                            className={`p-2 rounded-xl border transition-all ${isReordering ? 'bg-primary border-primary shadow-lg shadow-primary/30' : 'bg-foreground/5 border-border hover:bg-foreground/10'}`}
                                             title={t('live.setlist.reorder_hint')}
                                         >
                                             <GripVertical className="w-4 h-4" />
                                         </button>
                                         <button
                                             onClick={() => setShowAddModal(true)}
-                                            className="p-2 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl shadow-lg shadow-indigo-600/20 hover:scale-105 active:scale-95 transition-all border border-indigo-400/30"
+                                            className="p-2 bg-gradient-to-br from-primary to-primary-dark rounded-xl shadow-lg shadow-primary/20 hover:scale-105 active:scale-95 transition-all border border-primary/30"
                                             title={t('live.setlist.add_button')}
                                         >
-                                            <Plus className="w-4 h-4 text-white" />
+                                            <Plus className="w-4 h-4 text-foreground" />
                                         </button>
                                     </div>
                                 </div>
@@ -687,17 +687,17 @@ function LivePerformanceContent() {
                                     {performance.songs.map((s, i) => (
                                         <div
                                             key={s.id}
-                                            className={`group relative bg-white/5 p-4 rounded-2xl border border-white/10 hover:border-indigo-500/40 transition-all duration-300 hover:shadow-2xl hover:shadow-indigo-500/10 ${s.status === 'completed' ? 'opacity-40 grayscale-[0.5]' : ''}`}
+                                            className={`group relative bg-foreground/5 p-4 rounded-2xl border border-border hover:border-primary/40 transition-all duration-300 hover:shadow-2xl hover:shadow-primary/10 ${s.status === 'completed' ? 'opacity-40 grayscale-[0.5]' : ''}`}
                                         >
                                             <div className="flex justify-between items-center gap-4">
                                                 <div className="flex-1 min-w-0">
-                                                    <p className="font-black text-sm text-white truncate leading-tight mb-0.5">{s.title}</p>
-                                                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">{s.artist}</p>
+                                                    <p className="font-black text-sm text-foreground truncate leading-tight mb-0.5">{s.title}</p>
+                                                    <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">{s.artist}</p>
                                                 </div>
                                                 <div className="flex items-center gap-2">
                                                     <button
                                                         onClick={() => handleToggleSongStatus(s.id, s.status)}
-                                                        className={`p-2 rounded-xl border transition-all duration-300 ${s.status === 'completed' ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400' : 'bg-white/5 border-white/10 text-gray-500 hover:border-indigo-500/50 hover:text-indigo-400'}`}
+                                                        className={`p-2 rounded-xl border transition-all duration-300 ${s.status === 'completed' ? 'bg-emerald-500/20 border-emerald-500/50 text-success' : 'bg-foreground/5 border-border text-muted-foreground hover:border-primary/50 hover:text-primary'}`}
                                                         title={s.status === 'completed' ? t('performance.status.completed') : t('performance.status.scheduled')}
                                                     >
                                                         <Check className="w-4 h-4" />
@@ -707,14 +707,14 @@ function LivePerformanceContent() {
                                                             <button
                                                                 disabled={i === 0}
                                                                 onClick={() => handleMoveSong(i, i - 1)}
-                                                                className="p-1 hover:bg-white/10 rounded-md text-gray-400 disabled:opacity-20 transition-all"
+                                                                className="p-1 hover:bg-foreground/10 rounded-md text-muted-foreground disabled:opacity-20 transition-all"
                                                             >
                                                                 <Plus className="w-3 h-3 rotate-45" />
                                                             </button>
                                                             <button
                                                                 disabled={i === performance.songs.length - 1}
                                                                 onClick={() => handleMoveSong(i, i + 1)}
-                                                                className="p-1 hover:bg-white/10 rounded-md text-gray-400 disabled:opacity-20 transition-all"
+                                                                className="p-1 hover:bg-foreground/10 rounded-md text-muted-foreground disabled:opacity-20 transition-all"
                                                             >
                                                                 <Plus className="w-3 h-3 rotate-180" />
                                                             </button>
@@ -729,18 +729,18 @@ function LivePerformanceContent() {
                             </div>
                         </Panel>
 
-                        <PanelResizeHandle className="w-px bg-white/5 hover:bg-indigo-600/50 transition-colors z-20" />
+                        <PanelResizeHandle className="w-px bg-foreground/5 hover:bg-primary/50 transition-colors z-20" />
 
                         {/* COLUMN 2: REQUESTS */}
                         <Panel
                             defaultSize={33}
                             minSize={20}
-                            className="flex flex-col border-r border-border bg-gray-900/10"
+                            className="flex flex-col border-r border-border bg-surface/10"
                         >
                             <div className="flex-1 flex flex-col p-4 md:p-6 space-y-5 overflow-y-auto custom-scrollbar">
                                 <div className="flex items-center justify-between">
                                     <h2 className="text-xl font-black flex items-center gap-3">
-                                        <MessageCircle className="w-6 h-6 text-indigo-500" />
+                                        <MessageCircle className="w-6 h-6 text-primary" />
                                         <span>{t('live.requests.title')}</span>
                                         {pendingRequests.length > 0 && (
                                             <span className="text-xs bg-red-500 text-white px-2 py-0.5 rounded-full font-bold ml-1 animate-pulse">
@@ -751,45 +751,45 @@ function LivePerformanceContent() {
                                     <button
                                         onClick={refreshRequests}
                                         disabled={isRefreshingRequests}
-                                        className={`p-2 hover:bg-white/10 rounded-xl text-gray-400 transition-all ${isRefreshingRequests ? 'animate-spin' : 'hover:scale-110 active:scale-95'}`}
+                                        className={`p-2 hover:bg-foreground/10 rounded-xl text-muted-foreground transition-all ${isRefreshingRequests ? 'animate-spin' : 'hover:scale-110 active:scale-95'}`}
                                     >
                                         <RotateCcw className="w-4 h-4" />
                                     </button>
                                 </div>
                                 <div className="space-y-4">
                                     {pendingRequests.map((r) => (
-                                        <div key={r.id} className="relative group overflow-hidden bg-white/5 p-5 rounded-2xl border border-border hover:border-indigo-500/30 transition-all duration-300">
+                                        <div key={r.id} className="relative group overflow-hidden bg-foreground/5 p-5 rounded-2xl border border-border hover:border-primary/30 transition-all duration-300">
                                             <div className="absolute top-0 right-0 p-3">
-                                                <span className="text-[9px] font-black text-gray-600 font-mono tracking-tighter bg-white/5 px-2 py-0.5 rounded">#{r.id.slice(-4).toUpperCase()}</span>
+                                                <span className="text-[9px] font-black text-text-secondary font-mono tracking-tighter bg-foreground/5 px-2 py-0.5 rounded">#{r.id.slice(-4).toUpperCase()}</span>
                                             </div>
 
                                             <div className="mb-4">
-                                                <p className="font-black text-base text-white leading-tight mb-1">{r.title}</p>
-                                                <p className="text-[11px] text-gray-500 font-bold uppercase tracking-widest">{r.artist}</p>
+                                                <p className="font-black text-base text-foreground leading-tight mb-1">{r.title}</p>
+                                                <p className="text-[11px] text-muted-foreground font-bold uppercase tracking-widest">{r.artist}</p>
                                             </div>
 
                                             <div className="flex items-center gap-3 mb-5 p-2 rounded-xl bg-background/40">
-                                                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-indigo-500/20 to-purple-500/20 border border-white/10 flex items-center justify-center">
-                                                    <UserIcon className="w-3.5 h-3.5 text-indigo-400" />
+                                                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary/20 to-primary-dark/20 border border-border flex items-center justify-center">
+                                                    <UserIcon className="w-3.5 h-3.5 text-primary" />
                                                 </div>
-                                                <span className="text-[11px] text-gray-300 font-bold truncate">{r.requesterName}</span>
+                                                <span className="text-[11px] text-text-secondary font-bold truncate">{r.requesterName}</span>
                                             </div>
 
                                             {processingRequestIds.has(r.id) ? (
-                                                <div className="w-full bg-indigo-500/10 h-10 rounded-xl animate-pulse flex items-center justify-center">
-                                                    <div className="w-4 h-4 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+                                                <div className="w-full bg-primary/10 h-10 rounded-xl animate-pulse flex items-center justify-center">
+                                                    <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
                                                 </div>
                                             ) : (
                                                 <div className="flex gap-2">
                                                     <button
                                                         onClick={() => handleAcceptRequest(r.id)}
-                                                        className="flex-1 bg-gradient-to-br from-indigo-500 to-indigo-700 py-2.5 rounded-xl text-xs font-black text-white hover:from-indigo-400 hover:to-indigo-600 transition-all shadow-lg shadow-indigo-600/10 active:scale-95 border border-indigo-400/20"
+                                                        className="flex-1 bg-gradient-to-br from-primary to-primary-dark py-2.5 rounded-xl text-xs font-black text-primary-foreground hover:from-primary hover:to-primary-dark transition-all shadow-lg shadow-primary/10 active:scale-95 border border-primary/20"
                                                     >
                                                         {t('live.requests.accept')}
                                                     </button>
                                                     <button
                                                         onClick={() => handleRejectRequest(r.id)}
-                                                        className="bg-white/5 px-3 rounded-xl border border-white/10 hover:bg-white/10 hover:text-red-400 transition-all active:scale-95"
+                                                        className="bg-foreground/5 px-3 rounded-xl border border-border hover:bg-foreground/10 hover:text-error transition-all active:scale-95"
                                                     >
                                                         <X className="w-4 h-4" />
                                                     </button>
@@ -807,21 +807,21 @@ function LivePerformanceContent() {
                             </div>
                         </Panel>
 
-                        <PanelResizeHandle className="w-px bg-white/5 hover:bg-indigo-600/50 transition-colors z-20" />
+                        <PanelResizeHandle className="w-px bg-foreground/5 hover:bg-primary/50 transition-colors z-20" />
 
                         {/* COLUMN 3: CHAT */}
                         <Panel
                             defaultSize={34}
                             minSize={25}
-                            className="flex flex-col bg-black relative shadow-2xl z-10"
+                            className="flex flex-col bg-background relative shadow-2xl z-10"
                         >
                             {chatStatus === 'closed' && (
                                 <div className="absolute inset-0 z-[15] bg-background/95 backdrop-blur-md flex flex-col items-center justify-center p-8 text-center animate-in fade-in duration-500">
-                                    <div className="w-20 h-20 bg-indigo-500/10 rounded-full flex items-center justify-center mb-6 border border-indigo-500/20">
-                                        <MessageSquare className="w-10 h-10 text-indigo-500" />
+                                    <div className="w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mb-6 border border-primary/20">
+                                        <MessageSquare className="w-10 h-10 text-primary" />
                                     </div>
-                                    <h3 className="text-2xl font-black mb-2 text-white italic tracking-tight">{t('chat.closed_title')}</h3>
-                                    <p className="text-gray-500 text-sm mb-8 leading-relaxed max-w-[240px] italic">{t('live.chat_ready_desc')}</p>
+                                    <h3 className="text-2xl font-black mb-2 text-foreground italic tracking-tight">{t('chat.closed_title')}</h3>
+                                    <p className="text-muted-foreground text-sm mb-8 leading-relaxed max-w-[240px] italic">{t('live.chat_ready_desc')}</p>
                                     <button
                                         disabled={!canOpenChat}
                                         onClick={() => {
@@ -831,7 +831,7 @@ function LivePerformanceContent() {
                                                 setChatStatus('open')
                                             }
                                         }}
-                                        className={`px-8 py-4 rounded-2xl font-bold text-white text-sm transition-all w-full max-w-[200px] shadow-xl ${canOpenChat ? 'bg-gradient-to-br from-indigo-500 to-indigo-700 hover:from-indigo-400 hover:to-indigo-600 shadow-indigo-600/30' : 'bg-white/5 text-gray-600 cursor-not-allowed grayscale'}`}
+                                        className={`px-8 py-4 rounded-2xl font-bold text-primary-foreground text-sm transition-all w-full max-w-[200px] shadow-xl ${canOpenChat ? 'bg-gradient-to-br from-primary to-primary-dark hover:from-primary hover:to-primary-dark shadow-primary/30' : 'bg-foreground/5 text-text-secondary cursor-not-allowed grayscale'}`}
                                     >
                                         {canOpenChat ? t('chat.open_button') : t('chat.not_ready')}
                                     </button>
@@ -857,45 +857,45 @@ function LivePerformanceContent() {
             </div>
 
             {/* Bottom Bar Mobile Stats */}
-            <div className="md:hidden p-4 border-t border-gray-800 bg-gray-900 grid grid-cols-2 gap-4 shrink-0">
-                <div className="flex flex-col items-center justify-center p-3 bg-gray-800/50 rounded-xl border border-gray-800">
-                    <div className="flex items-center text-gray-500 text-[9px] uppercase font-bold tracking-widest mb-1"><Clock className="w-3 h-3 mr-1" /> {t('live.stats.remaining')}</div>
-                    <p className="text-xl font-mono font-bold text-green-400">{formatTime(elapsedTime)}</p>
+            <div className="md:hidden p-4 border-t border-border bg-surface grid grid-cols-2 gap-4 shrink-0">
+                <div className="flex flex-col items-center justify-center p-3 bg-surface-elevated/50 rounded-xl border border-border">
+                    <div className="flex items-center text-muted-foreground text-[9px] uppercase font-bold tracking-widest mb-1"><Clock className="w-3 h-3 mr-1" /> {t('live.stats.remaining')}</div>
+                    <p className="text-xl font-mono font-bold text-success">{formatTime(elapsedTime)}</p>
                 </div>
-                <div className="flex flex-col items-center justify-center p-3 bg-gray-800/50 rounded-xl border border-gray-800">
-                    <div className="flex items-center text-gray-500 text-[9px] uppercase font-bold tracking-widest mb-1"><UserIcon className="w-3 h-3 mr-1 text-indigo-400" /> {t('live.header.viewing')}</div>
-                    <p className="text-xl font-mono font-bold text-white">{viewingCount}</p>
+                <div className="flex flex-col items-center justify-center p-3 bg-surface-elevated/50 rounded-xl border border-border">
+                    <div className="flex items-center text-muted-foreground text-[9px] uppercase font-bold tracking-widest mb-1"><UserIcon className="w-3 h-3 mr-1 text-primary" /> {t('live.header.viewing')}</div>
+                    <p className="text-xl font-mono font-bold text-foreground">{viewingCount}</p>
                 </div>
             </div>
 
             {/* Add Song Modal */}
             {showAddModal && (
                 <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
-                    <div className="bg-gray-900 w-full max-w-md rounded-2xl border border-gray-800 shadow-2xl flex flex-col max-h-[85vh] overflow-hidden">
-                        <div className="p-4 border-b border-gray-800 flex justify-between items-center bg-gray-900/50">
-                            <h3 className="text-lg font-bold text-white">{t('live.modal.title')}</h3>
-                            <button onClick={() => setShowAddModal(false)} className="bg-gray-800 p-2 rounded-full hover:bg-gray-700 transition"><X className="w-4 h-4 text-gray-400" /></button>
+                    <div className="bg-surface w-full max-w-md rounded-2xl border border-border shadow-2xl flex flex-col max-h-[85vh] overflow-hidden">
+                        <div className="p-4 border-b border-border flex justify-between items-center bg-surface/50">
+                            <h3 className="text-lg font-bold text-foreground">{t('live.modal.title')}</h3>
+                            <button onClick={() => setShowAddModal(false)} className="bg-surface-elevated p-2 rounded-full hover:bg-surface-elevated transition"><X className="w-4 h-4 text-muted-foreground" /></button>
                         </div>
                         <div className="p-4 overflow-y-auto custom-scrollbar">
-                            <div className="bg-gray-800/40 rounded-xl p-4 mb-6 border border-gray-800">
-                                <h4 className="text-[10px] text-indigo-400 font-bold mb-3 uppercase tracking-widest">{t('live.modal.manual_entry')}</h4>
+                            <div className="bg-surface-elevated/40 rounded-xl p-4 mb-6 border border-border">
+                                <h4 className="text-[10px] text-primary font-bold mb-3 uppercase tracking-widest">{t('live.modal.manual_entry')}</h4>
                                 <div className="space-y-2">
-                                    <input type="text" placeholder={t('live.modal.song_title')} value={manualSongTitle} onChange={e => setManualSongTitle(e.target.value)} className="w-full bg-gray-900 border border-gray-700 rounded-lg p-3 text-sm focus:ring-1 focus:ring-indigo-500 outline-none" />
-                                    <input type="text" placeholder={t('live.modal.artist_optional')} value={manualSongArtist} onChange={e => setManualSongArtist(e.target.value)} className="w-full bg-gray-900 border border-gray-700 rounded-lg p-3 text-sm focus:ring-1 focus:ring-indigo-500 outline-none" />
-                                    <button onClick={handleManualAddSong} disabled={!manualSongTitle.trim()} className="w-full bg-indigo-600 hover:bg-indigo-500 py-3 rounded-xl font-bold text-sm transition disabled:opacity-50">{t('live.modal.add_song')}</button>
+                                    <input type="text" placeholder={t('live.modal.song_title')} value={manualSongTitle} onChange={e => setManualSongTitle(e.target.value)} className="w-full bg-surface border border-border rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none" />
+                                    <input type="text" placeholder={t('live.modal.artist_optional')} value={manualSongArtist} onChange={e => setManualSongArtist(e.target.value)} className="w-full bg-surface border border-border rounded-lg p-3 text-sm focus:ring-1 focus:ring-primary outline-none" />
+                                    <button onClick={handleManualAddSong} disabled={!manualSongTitle.trim()} className="w-full bg-primary hover:bg-primary py-3 rounded-xl font-bold text-sm transition disabled:opacity-50">{t('live.modal.add_song')}</button>
                                 </div>
                             </div>
 
                             <div className="relative mb-6">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600" />
-                                <input type="text" placeholder={t('live.modal.search_repertoire')} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="w-full bg-gray-800 border border-gray-700 rounded-xl pl-10 p-3 text-sm focus:ring-1 focus:ring-indigo-500 outline-none" />
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-secondary" />
+                                <input type="text" placeholder={t('live.modal.search_repertoire')} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="w-full bg-surface-elevated border border-border rounded-xl pl-10 p-3 text-sm focus:ring-1 focus:ring-primary outline-none" />
                             </div>
 
                             <div className="space-y-2">
                                 {allSongs.filter(s => !performance.songs.some((ps) => ps.id === s.id) && (s.title.toLowerCase().includes(searchQuery.toLowerCase()) || (s.artist || '').toLowerCase().includes(searchQuery.toLowerCase()))).map(s => (
-                                    <button key={s.id} onClick={() => handleAddSong(s.id)} disabled={addingSongId === s.id} className="w-full bg-gray-800/50 hover:bg-gray-800 p-3 rounded-xl flex justify-between items-center border border-gray-800 transition disabled:opacity-50">
-                                        <div className="text-left"><p className="font-bold text-white text-sm">{s.title}</p><p className="text-[10px] text-gray-500">{s.artist}</p></div>
-                                        {addingSongId === s.id ? <div className="w-4 h-4 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" /> : <Plus className="w-4 h-4 text-indigo-500" />}
+                                    <button key={s.id} onClick={() => handleAddSong(s.id)} disabled={addingSongId === s.id} className="w-full bg-surface-elevated/50 hover:bg-surface-elevated p-3 rounded-xl flex justify-between items-center border border-border transition disabled:opacity-50">
+                                        <div className="text-left"><p className="font-bold text-foreground text-sm">{s.title}</p><p className="text-[10px] text-muted-foreground">{s.artist}</p></div>
+                                        {addingSongId === s.id ? <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" /> : <Plus className="w-4 h-4 text-primary" />}
                                     </button>
                                 ))}
                             </div>
@@ -912,7 +912,7 @@ function LivePerformanceContent() {
                                 <MessageCircle className="w-8 h-8 text-primary animate-pulse" />
                             </div>
                             <h3 className="text-xl font-black text-foreground mb-2">{t('live.end_performance')}</h3>
-                            <p className="text-muted text-sm mb-6">{t('live.end_performance_desc')}</p>
+                            <p className="text-muted-foreground text-sm mb-6">{t('live.end_performance_desc')}</p>
                             <div className="flex flex-col gap-3">
                                 <button
                                     onClick={async () => {
@@ -951,7 +951,7 @@ function DeleteSongButton({ songId, onRemove }: { songId: string, onRemove: (id:
     useEffect(() => { if (!confirming) return; const t = setTimeout(() => setConfirming(false), 2000); return () => clearTimeout(t) }, [confirming])
     const handleClick = async () => { if (!confirming) { setConfirming(true); return }; setRemoving(true); await onRemove(songId); setRemoving(false); setConfirming(false) }
     return (
-        <button onClick={handleClick} className={`p-1.5 rounded-lg transition text-[10px] font-bold flex items-center gap-1 ${confirming ? 'bg-red-600 text-white animate-pulse' : 'bg-gray-800 text-gray-500 hover:text-red-400 border border-gray-700'}`}>
+        <button onClick={handleClick} className={`p-1.5 rounded-lg transition text-[10px] font-bold flex items-center gap-1 ${confirming ? 'bg-red-600 text-white animate-pulse' : 'bg-surface-elevated text-muted-foreground hover:text-error border border-border'}`}>
             <Trash2 className="w-4 h-4" />
             {confirming && <span>?</span>}
         </button>
@@ -960,7 +960,7 @@ function DeleteSongButton({ songId, onRemove }: { songId: string, onRemove: (id:
 
 export default function LivePerformancePage() {
     return (
-        <Suspense fallback={<div className="h-screen bg-black text-white flex items-center justify-center">Loading...</div>}>
+        <Suspense fallback={<div className="h-screen bg-background text-foreground flex items-center justify-center">Loading...</div>}>
             <LivePerformanceContent />
         </Suspense>
     )

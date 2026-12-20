@@ -14,8 +14,8 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
   return (
     <main className="min-h-[70dvh] flex flex-col items-center justify-center gap-4 p-6 text-center">
       <h1 className="text-2xl font-black">{t('common.error_title')}</h1>
-      <p className="max-w-sm text-sm text-foreground/60">{t('common.error_desc')}</p>
-      {error.digest && <p className="font-mono text-xs text-foreground/40">ref: {error.digest}</p>}
+      <p className="max-w-sm text-sm text-muted-foreground">{t('common.error_desc')}</p>
+      {error.digest && <p className="font-mono text-xs text-muted-foreground">ref: {error.digest}</p>}
       <div className="mt-2 flex gap-3">
         <button
           onClick={reset}

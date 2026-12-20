@@ -63,16 +63,16 @@ export default function FollowersList({ singerId }: FollowersListProps) {
                         <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-4">
                             {followers.map(f => (
                                 <Link href={`/fans/${f.id}`} key={f.id} className="flex flex-col items-center group">
-                                    <div className="w-12 h-12 rounded-full bg-muted/50 overflow-hidden mb-2 border border-border group-hover:border-indigo-500 transition-colors">
+                                    <div className="w-12 h-12 rounded-full bg-muted/50 overflow-hidden mb-2 border border-border group-hover:border-primary transition-colors">
                                         {f.avatarUrl ? (
                                             <img src={f.avatarUrl} alt={f.nickname || 'Fan'} className="w-full h-full object-cover" />
                                         ) : (
-                                            <div className="w-full h-full flex items-center justify-center text-muted-foreground/50">
+                                            <div className="w-full h-full flex items-center justify-center text-muted-foreground">
                                                 <User className="w-6 h-6" />
                                             </div>
                                         )}
                                     </div>
-                                    <span className="text-[10px] text-muted-foreground font-bold truncate w-full text-center group-hover:text-indigo-500 transition-colors">{f.nickname || 'Fan'}</span>
+                                    <span className="text-[10px] text-muted-foreground font-bold truncate w-full text-center group-hover:text-primary transition-colors">{f.nickname || 'Fan'}</span>
                                 </Link>
                             ))}
                         </div>

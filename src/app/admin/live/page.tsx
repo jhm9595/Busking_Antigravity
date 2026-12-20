@@ -31,7 +31,7 @@ export default function AdminLiveMusicPage() {
                 <td className="p-4">Demo Artist</td>
                 <td className="p-4 text-sm">Demo Live Session</td>
                 <td className="p-4">
-                  <span className="px-2 py-1 bg-red-500/10 text-red-400 rounded-full text-xs animate-pulse">🔴 Live</span>
+                  <span className="px-2 py-1 bg-red-500/10 text-error rounded-full text-xs animate-pulse">🔴 Live</span>
                 </td>
                 <td className="p-4 text-sm">127</td>
                 <td className="p-4">

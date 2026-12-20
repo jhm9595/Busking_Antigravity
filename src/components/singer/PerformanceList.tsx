@@ -142,11 +142,11 @@ export default function PerformanceList({ performances, loading, allSongs, onRef
                     displayList.map((perf) => {
                         if (deletingIds.includes(perf.id)) {
                             return (
-                                <div key={perf.id} className="bg-[var(--color-surface-elevated)] text-white p-4 rounded-lg flex justify-between items-center animate-pulse">
+                                <div key={perf.id} className="bg-[var(--color-surface-elevated)] text-foreground p-4 rounded-lg flex justify-between items-center animate-pulse">
                                     <span>Deleted <strong>{perf.title}</strong></span>
                                     <button
                                         onClick={() => handleUndo(perf.id)}
-                                        className="bg-[var(--color-surface)] hover:bg-gray-500 text-white px-3 py-1 rounded text-sm flex items-center"
+                                        className="bg-[var(--color-surface)] hover:bg-muted text-foreground px-3 py-1 rounded text-sm flex items-center"
                                     >
                                         <RotateCcw className="w-4 h-4 mr-1" /> {t('common.undo')}
                                     </button>
@@ -172,8 +172,8 @@ export default function PerformanceList({ performances, loading, allSongs, onRef
 
             {/* Background Loading Indicator */}
             {loading && performances.length > 0 && (
-                <div className="fixed bottom-8 right-8 bg-indigo-600 text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2 animate-bounce z-50">
-                    <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                <div className="fixed bottom-8 right-8 bg-primary text-primary-foreground px-4 py-2 rounded-full shadow-lg flex items-center gap-2 animate-bounce z-50">
+                    <div className="w-3 h-3 border-2 border-border border-t-white rounded-full animate-spin" />
                     <span className="text-xs font-bold">Refreshing...</span>
                 </div>
             )}

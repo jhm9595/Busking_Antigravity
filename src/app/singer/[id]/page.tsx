@@ -200,8 +200,8 @@ export default function SingerDetailPage() {
                         {singer.performances.some((p) => getEffectiveStatus(p) === 'live') && (
                             <span className="inline-flex items-center gap-1.5 bg-red-600/90 text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-lg shadow-red-600/30 animate-pulse">
                                 <span className="relative flex h-2 w-2">
-                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white/70 opacity-75"></span>
-                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-foreground/70 opacity-75"></span>
+                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-card"></span>
                                 </span>
                                 LIVE
                             </span>
@@ -209,7 +209,7 @@ export default function SingerDetailPage() {
                     </h1>
                     <div className="flex items-center gap-4 text-xs font-bold text-muted-foreground mb-4">
                         <span className="flex items-center gap-1.5 bg-card px-3 py-1 rounded-full border border-border italic">
-                            <Heart className={`w-3.5 h-3.5 ${isFollowed ? 'text-red-500 fill-current animate-bounce' : 'text-muted-foreground'}`} />
+                            <Heart className={`w-3.5 h-3.5 ${isFollowed ? 'text-error fill-current animate-bounce' : 'text-muted-foreground'}`} />
                             {singer.fanCount} {t('common.fans')}
                         </span>
                     </div>
@@ -217,7 +217,7 @@ export default function SingerDetailPage() {
                     {/* Social Links Mini Bar */}
                     <div className="flex gap-2.5">
                         {socialLinks.youtube && (
-                            <button onClick={() => openSocial(socialLinks.youtube, 'youtube')} className="p-2.5 bg-red-600/10 rounded-xl border border-red-600/20 text-red-500 hover:scale-110 transition-transform shadow-lg shadow-red-600/10">
+                            <button onClick={() => openSocial(socialLinks.youtube, 'youtube')} className="p-2.5 bg-red-600/10 rounded-xl border border-red-600/20 text-error hover:scale-110 transition-transform shadow-lg shadow-red-600/10">
                                 <FaYoutube className="w-4 h-4" />
                             </button>
                         )}
@@ -306,7 +306,7 @@ export default function SingerDetailPage() {
                                         <div className="relative z-20">
                                             <div className="flex justify-between items-start mb-8">
                                                 <div className="min-w-0">
-                                                    <div className="text-xs font-black text-rose-500 uppercase tracking-[0.3em] mb-2 italic flex items-center gap-2">
+                                                    <div className="text-xs font-black text-error uppercase tracking-[0.3em] mb-2 italic flex items-center gap-2">
                                                         <span className="w-1.5 h-1.5 bg-rose-500 rounded-full animate-pulse" />
                                                         {t('live.performing_now')}
                                                     </div>
@@ -316,13 +316,13 @@ export default function SingerDetailPage() {
                                                             <Calendar className="w-4 h-4 text-primary" />
                                                             <span suppressHydrationWarning>{new Date(perf.startTime).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
                                                         </div>
-                                                        <div className="flex items-center gap-3 text-xs font-bold text-emerald-400 italic bg-card w-fit px-4 py-2 rounded-2xl border border-border shadow-inner">
-                                                            <Clock className="w-4 h-4 text-emerald-400" />
+                                                        <div className="flex items-center gap-3 text-xs font-bold text-success italic bg-card w-fit px-4 py-2 rounded-2xl border border-border shadow-inner">
+                                                            <Clock className="w-4 h-4 text-success" />
                                                             <span suppressHydrationWarning>{formatTimeRange(perf.startTime, perf.endTime)}</span>
                                                         </div>
                                                         {perf.locationText && (
-                                                            <div className="flex items-center gap-3 text-xs font-bold text-amber-400 italic bg-card w-fit px-4 py-2 rounded-2xl border border-border shadow-inner max-w-full">
-                                                                <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
+                                                            <div className="flex items-center gap-3 text-xs font-bold text-warning italic bg-card w-fit px-4 py-2 rounded-2xl border border-border shadow-inner max-w-full">
+                                                                <MapPin className="w-4 h-4 text-warning shrink-0" />
                                                                 <span className="truncate">{perf.locationText}</span>
                                                             </div>
                                                         )}
