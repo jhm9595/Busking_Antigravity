@@ -1,0 +1,38 @@
+name: Redis keepalive
+
+# Sends one PING to the Upstash Redis in the REDIS_URL secret once a day,
+# so the database doesn't go idle. Can also be run by hand from the Actions tab.
+on:
+  schedule:
+    - cron: '17 18 * * *' # every day 18:17 UTC (03:17 KST)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: redis-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: PING Redis
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/redis-ping.js
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # The secret is passed only through the environment, never on a command
+      # line or with echo. GitHub masks it, and the script also masks the host
+      # and password and prints error codes only.
+      - name: PING
+        env:
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+        run: node scripts/redis-ping.js
